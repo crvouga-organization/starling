@@ -224,7 +224,7 @@ async function ensureDeployed(slug: string, publishableKey: string): Promise<voi
   if (runId) {
     console.log(`  A deploy is already running (${runId}); waiting for it instead of starting another.`);
   } else {
-    const dispatch = run(["gh", "workflow", "run", WORKFLOW, "-R", slug, "-f", `target_environment=${ENVIRONMENT}`]);
+    const dispatch = run(["gh", "workflow", "run", WORKFLOW, "-R", slug]);
     if (!dispatch.ok) fail(`Could not start the Deploy workflow:\n${dispatch.stderr}`);
     for (let i = 0; i < 15 && !runId; i++) {
       await sleep(2_000);

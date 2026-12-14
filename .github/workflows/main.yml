@@ -5,14 +5,6 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      target_environment:
-        description: "Deployment environment"
-        required: true
-        default: production
-        type: choice
-        options:
-          - staging
-          - production
       rotate_access_token:
         description: "Issue a new Access service token (the Worker authenticates to machines with it)"
         required: false
@@ -38,7 +30,7 @@ jobs:
   images:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: ${{ github.event.inputs.target_environment || 'production' }}
+    environment: production
     permissions:
       contents: read
       packages: write
@@ -158,14 +150,13 @@ jobs:
     needs: [verify, images]
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: ${{ github.event.inputs.target_environment || 'production' }}
+    environment: production
     concurrency:
-      group: starling-deploy-${{ github.event.inputs.target_environment || 'production' }}
+      group: starling-deploy-production
       cancel-in-progress: false
     permissions:
       contents: read
     env:
-      TARGET_ENV: ${{ github.event.inputs.target_environment || 'production' }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
     steps:
@@ -199,18 +190,6 @@ jobs:
           if [ ${#missing[@]} -gt 0 ]; then
             echo "::error::Deploy is not configured. Missing: ${missing[*]} (see docs/DEPLOYMENT.md)."
             exit 1
-          fi
-
-      - name: Resolve target
-        if: env.STALE != 'true'
-        id: target
-        run: |
-          if [ "$TARGET_ENV" = "staging" ]; then
-            echo "origin=https://staging.starling.codes" >> "$GITHUB_OUTPUT"
-            echo "wrangler_env=--env staging" >> "$GITHUB_OUTPUT"
-          else
-            echo "origin=https://starling.codes" >> "$GITHUB_OUTPUT"
-            echo "wrangler_env=" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Require digest-pinned machine images
@@ -261,7 +240,6 @@ jobs:
             if (Object.keys(payload).length === 0) { console.log("No secrets to sync."); process.exit(0); }
             console.log("Syncing Worker secrets:", Object.keys(payload).join(", "));
             const args = ["wrangler", "secret", "bulk"];
-            if (process.env.TARGET_ENV === "staging") args.push("--env", "staging");
             execFileSync("npx", args, { input: JSON.stringify(payload), stdio: ["pipe", "inherit", "inherit"] });
           '
 
@@ -276,31 +254,19 @@ jobs:
           CLOUDFLARED_IMAGE_REF: ${{ vars.CLOUDFLARED_IMAGE_REF }}
           MACHINES_CF_ZONE_ID: ${{ vars.MACHINES_CF_ZONE_ID }}
           MACHINES_CF_API_TOKEN_SET: ${{ secrets.MACHINES_CF_API_TOKEN != '' && '1' || '' }}
-          WRANGLER_ENV_FLAG: ${{ steps.target.outputs.wrangler_env }}
         run: |
           # Deploy with the prebuilt sandbox image instead of letting Wrangler rebuild the Dockerfile.
           # wrangler.jsonc keeps the Dockerfile form so local `npm run deploy` still works.
           node -e '
             const fs = require("node:fs");
             const config = JSON.parse(fs.readFileSync("wrangler.jsonc", "utf8"));
-            const patch = (c) => {
-              for (const container of c.containers ?? []) {
-                for (const name of Object.keys(container.images ?? {})) {
-                  if (name !== "sandbox") throw new Error(`no prebuilt image for container image "${name}"`);
-                  container.images[name] = {
-                    image: `registry.cloudflare.com/${process.env.CLOUDFLARE_ACCOUNT_ID}/${process.env.SANDBOX_IMAGE}`,
-                  };
-                }
-              }
+            config.containers[0].images.sandbox = {
+              image: `registry.cloudflare.com/${process.env.CLOUDFLARE_ACCOUNT_ID}/${process.env.SANDBOX_IMAGE}`,
             };
-            patch(config);
-            for (const env of Object.values(config.env ?? {})) patch(env);
             fs.writeFileSync("wrangler.deploy.json", JSON.stringify(config, null, 2));
           '
           [ -n "${SANDBOX_IMAGE:-}" ] || { echo "::error::no sandbox image from the images job"; exit 1; }
           ARGS=(--config wrangler.deploy.json --tag "sha-${GITHUB_SHA::12}" --message "main ${GITHUB_SHA}")
-          # shellcheck disable=SC2206
-          ARGS+=($WRANGLER_ENV_FLAG)
           ARGS+=(--var "RUNTIME_IMAGE_REF:${RUNTIME_IMAGE_REF}")
           ARGS+=(--var "OPENSANDBOX_IMAGE_REF:${OPENSANDBOX_IMAGE_REF}")
           ARGS+=(--var "OPENSANDBOX_EXECD_IMAGE_REF:${OPENSANDBOX_EXECD_IMAGE_REF}")
@@ -330,7 +296,7 @@ jobs:
         if: env.STALE != 'true'
         id: smoke
         env:
-          ORIGIN: ${{ steps.target.outputs.origin }}
+          ORIGIN: https://starling.codes
         run: |
           status() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@"; }
           fail() { echo "::error::smoke: $1"; exit 1; }
@@ -354,8 +320,5 @@ jobs:
       # id has to be captured before deploying. Durable Object migrations are NOT reverted.
       - name: Roll back on smoke failure
         if: env.STALE != 'true' && (failure() && steps.smoke.outcome == 'failure')
-        env:
-          WRANGLER_ENV_FLAG: ${{ steps.target.outputs.wrangler_env }}
         run: |
-          # shellcheck disable=SC2086
-          npx wrangler rollback $WRANGLER_ENV_FLAG --yes --message "auto-rollback: smoke test failed for ${GITHUB_SHA}"
+          npx wrangler rollback --yes --message "auto-rollback: smoke test failed for ${GITHUB_SHA}"
