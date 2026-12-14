@@ -3,14 +3,6 @@ name: Rollback
 on:
   workflow_dispatch:
     inputs:
-      target_environment:
-        description: "Environment to roll back"
-        required: true
-        default: production
-        type: choice
-        options:
-          - staging
-          - production
       version_id:
         description: "Worker version id (blank = previous deployment). List with: wrangler deployments list"
         required: false
@@ -25,18 +17,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: starling-deploy-${{ github.event.inputs.target_environment }}
+  group: starling-deploy-production
   cancel-in-progress: false
 
 jobs:
   rollback:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: ${{ github.event.inputs.target_environment }}
+    environment: production
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
-      TARGET_ENV: ${{ github.event.inputs.target_environment }}
       VERSION_ID: ${{ github.event.inputs.version_id }}
       REASON: ${{ github.event.inputs.reason }}
     steps:
@@ -45,7 +36,6 @@ jobs:
       - name: Roll back
         run: |
           ARGS=(--yes --message "rollback: ${REASON}")
-          if [ "$TARGET_ENV" = "staging" ]; then ARGS+=(--env staging); fi
           if [ -n "${VERSION_ID}" ]; then
             npx wrangler rollback "${VERSION_ID}" "${ARGS[@]}"
           else
@@ -54,7 +44,6 @@ jobs:
       - name: Smoke test
         run: |
           ORIGIN="https://starling.codes"
-          if [ "$TARGET_ENV" = "staging" ]; then ORIGIN="https://staging.starling.codes"; fi
           for attempt in $(seq 1 12); do
             if curl -fsS --max-time 10 "$ORIGIN/healthz" | grep -q '"ok":true'; then echo "healthz ok"; exit 0; fi
             sleep 5

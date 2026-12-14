@@ -785,37 +785,35 @@ function checkDurableObjectBudget(srcFiles: readonly string[]): CheckResult {
   } catch (error) {
     violations.push(`wrangler.jsonc: not parseable (${error instanceof Error ? error.message : String(error)})`);
   }
-  if (config) {
-    const scopes: { label: string; cfg: Record<string, unknown> }[] = [{ label: "wrangler.jsonc", cfg: config }];
-    const envs = (config.env ?? {}) as Record<string, Record<string, unknown>>;
-    for (const [envName, cfg] of Object.entries(envs)) scopes.push({ label: `wrangler.jsonc env.${envName}`, cfg });
-    for (const { label, cfg } of scopes) {
-      for (const binding of BANNED_WRANGLER_BINDINGS) {
-        if (binding in cfg) violations.push(`${label}: competing Cloudflare binding '${binding}' is disallowed`);
+  if (!config) {
+    violations.push("Missing Worker configuration");
+  } else {
+    const cfg = config;
+    const label = "wrangler.jsonc";
+    if (cfg.name !== "starling" || "env" in cfg) violations.push("Only the production starling Worker is allowed");
+    for (const binding of BANNED_WRANGLER_BINDINGS) {
+      if (binding in cfg) violations.push(`${label}: competing Cloudflare binding '${binding}' is disallowed`);
+    }
+    const bindings = ((cfg.durable_objects as { bindings?: { class_name: string }[] } | undefined)?.bindings ?? []).map((b) => b.class_name);
+    for (const c of bindings) {
+      if (!ALLOWED_DURABLE_OBJECT_CLASSES.has(c)) violations.push(`${label}: durable_objects binding for '${c}' is not allowed`);
+    }
+    for (const c of ALLOWED_DURABLE_OBJECT_CLASSES) {
+      if (!bindings.includes(c)) violations.push(`${label}: durable_objects binding for '${c}' is missing`);
+    }
+    // Live classes after replaying migrations.
+    const live = new Set<string>();
+    for (const mig of (cfg.migrations ?? []) as { new_sqlite_classes?: string[]; new_classes?: string[]; deleted_classes?: string[]; renamed_classes?: { from: string; to: string }[] }[]) {
+      for (const c of [...(mig.new_sqlite_classes ?? []), ...(mig.new_classes ?? [])]) live.add(c);
+      for (const c of mig.deleted_classes ?? []) live.delete(c);
+      for (const r of mig.renamed_classes ?? []) {
+        live.delete(r.from);
+        live.add(r.to);
       }
-      const bindings = ((cfg.durable_objects as { bindings?: { class_name: string }[] } | undefined)?.bindings ?? []).map((b) => b.class_name);
-      if (cfg !== config || bindings.length > 0) {
-        for (const c of bindings) {
-          if (!ALLOWED_DURABLE_OBJECT_CLASSES.has(c)) violations.push(`${label}: durable_objects binding for '${c}' is not allowed`);
-        }
-        for (const c of ALLOWED_DURABLE_OBJECT_CLASSES) {
-          if (!bindings.includes(c)) violations.push(`${label}: durable_objects binding for '${c}' is missing`);
-        }
-      }
-      // Live classes after replaying migrations.
-      const live = new Set<string>();
-      for (const mig of (cfg.migrations ?? []) as { new_sqlite_classes?: string[]; new_classes?: string[]; deleted_classes?: string[]; renamed_classes?: { from: string; to: string }[] }[]) {
-        for (const c of [...(mig.new_sqlite_classes ?? []), ...(mig.new_classes ?? [])]) live.add(c);
-        for (const c of mig.deleted_classes ?? []) live.delete(c);
-        for (const r of mig.renamed_classes ?? []) {
-          live.delete(r.from);
-          live.add(r.to);
-        }
-      }
-      if (live.size > 0) {
-        for (const c of live) if (!ALLOWED_DURABLE_OBJECT_CLASSES.has(c)) violations.push(`${label}: migrations leave unexpected live class '${c}'`);
-        for (const c of ALLOWED_DURABLE_OBJECT_CLASSES) if (!live.has(c)) violations.push(`${label}: migrations never create '${c}'`);
-      }
+    }
+    if (live.size > 0) {
+      for (const c of live) if (!ALLOWED_DURABLE_OBJECT_CLASSES.has(c)) violations.push(`${label}: migrations leave unexpected live class '${c}'`);
+      for (const c of ALLOWED_DURABLE_OBJECT_CLASSES) if (!live.has(c)) violations.push(`${label}: migrations never create '${c}'`);
     }
   }
 

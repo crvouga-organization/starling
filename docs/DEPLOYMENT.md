@@ -7,7 +7,7 @@ Everything except the one-time external bootstrap below is automated by GitHub A
 | [`pr.yml`](../.github/workflows/pr.yml) | pull request | Parallel `typecheck`, `test` (arch check + vitest), `build`, and desktop/mobile Playwright checks. |
 | [`main.yml`](../.github/workflows/main.yml) | push to `main`, manual | verify **in parallel with** the content-addressed sandbox image (multi-arch GHCR, cosign keyless-signed, by digest; its amd64 variant mirrored to `registry.cloudflare.com`; both skipped when the image inputs are unchanged) -> provision -> sync secrets -> `wrangler deploy` with the prebuilt image -> `/healthz` smoke test -> automatic rollback on smoke failure. A deploy whose commit is no longer the tip of `main` is skipped. |
 | [`rollback.yml`](../.github/workflows/rollback.yml) | manual | `wrangler rollback` (previous deployment, or a given version id) + smoke test. |
-| [`nightly.yml`](../.github/workflows/nightly.yml) | cron, manual | High-iteration property/simulation tests, Playwright e2e, benchmarks (artifact), and an optional real-Cloudflare tunnel/DNS lifecycle check (skipped when credentials are absent). |
+| [`nightly.yml`](../.github/workflows/nightly.yml) | cron, manual | High-iteration property/simulation tests, Playwright e2e, and benchmark artifacts. |
 
 Target budgets: PR checks under 1 minute, `main` merge-to-live about 1-2 minutes when `container/` is unchanged, nightly 45-60 minutes.
 
@@ -28,20 +28,20 @@ Target budgets: PR checks under 1 minute, `main` merge-to-live about 1-2 minutes
   - Zone `starling.codes`: Workers Routes (Edit), DNS (Edit)
   - Store it as `CLOUDFLARE_API_TOKEN` (CI deploy and `npm run provision`).
 - **Recommended: a second, narrower token** for the running Worker (`MACHINES_CF_API_TOKEN`) limited to Account: Cloudflare Tunnel (Edit) and Zone `starling.codes`: DNS (Edit). The Worker needs nothing else to enroll and revoke machines. Per-tunnel token scoping is UNVERIFIED, so this token can manage every tunnel and DNS record in the account; keep it Worker-only.
-- **`npm run setup:machines`** ([`scripts/setup-machines.ts`](../scripts/setup-machines.ts), `-- --env staging` for staging) does all of the machine setup interactively: opens Cloudflare's Create Token page prefilled, checks the pasted token by creating and deleting a test tunnel and DNS record, stores `MACHINES_CF_API_TOKEN` / `MACHINES_CF_ZONE_ID` in the GitHub environment, pins missing image refs, deploys, and confirms `/healthz` reports `machines.ready`. Re-running it is safe; `--reconfigure` replaces the token.
+- **`npm run setup:machines`** ([`scripts/setup-machines.ts`](../scripts/setup-machines.ts)) does all of the machine setup interactively: opens Cloudflare's Create Token page prefilled, checks the pasted token by creating and deleting a test tunnel and DNS record, stores `MACHINES_CF_API_TOKEN` / `MACHINES_CF_ZONE_ID` in the GitHub environment, pins missing image refs, deploys, and confirms `/healthz` reports `machines.ready`. Re-running it is safe; `--reconfigure` replaces the token.
 
 ### 1.2 Clerk and GitHub OAuth
 
 Starling delegates authentication and GitHub OAuth token storage to Clerk (`app_3NDv5ePG46m06SIFWzAEdUqx9oY`).
 
-1. Create a GitHub OAuth App (Settings -> Developer settings -> OAuth Apps). Homepage `https://starling.codes` (or the staging origin); callback URL = the **Authorized Redirect URI** Clerk shows for its GitHub connection.
+1. Create a GitHub OAuth App (Settings -> Developer settings -> OAuth Apps). Homepage `https://starling.codes`; callback URL = the **Authorized Redirect URI** Clerk shows for its GitHub connection.
 2. Clerk Dashboard -> Configure -> SSO Connections -> GitHub -> **Use custom credentials** ON (Clerk's shared dev credentials cannot request custom scopes). Paste the OAuth App's client id/secret.
 3. Enable the scopes in `REQUIRED_GITHUB_OAUTH_SCOPES` ([`src/integrations/clerk/auth.ts`](../src/integrations/clerk/auth.ts)): `repo`, `workflow`, `read:org`, `read:user`, `user:email`.
-4. Clerk -> Domains: add `starling.codes` (and the staging origin). `npm run setup:github-auth` ([`scripts/setup-github-auth.ts`](../scripts/setup-github-auth.ts)) walks through the GitHub connection setup, and when `CLERK_SECRET_KEY` is a live key `ensure-dns.ts` also creates the Clerk production CNAME records.
+4. Clerk -> Domains: add `starling.codes`. `npm run setup:github-auth` ([`scripts/setup-github-auth.ts`](../scripts/setup-github-auth.ts)) walks through the GitHub connection setup, and when `CLERK_SECRET_KEY` is a live key `ensure-dns.ts` also creates the Clerk production CNAME records.
 
 ### 1.3 GitHub repository
 
-Create GitHub Environments `production` and `staging` (secrets/vars below may be repository- or environment-scoped).
+Create the GitHub environment `production` (secrets/vars below may be repository- or environment-scoped).
 
 | Name | Kind | Purpose |
 | --- | --- | --- |
@@ -73,21 +73,21 @@ Until delegation propagates, the Worker is reachable at its `workers.dev` URL. `
 
 ## 2. What the pipeline creates and manages
 
-[`wrangler.jsonc`](../wrangler.jsonc), with full staging parity (`--env staging`; non-inheritable bindings are repeated):
+[`wrangler.jsonc`](../wrangler.jsonc) defines the only deployment. Workspace previews use the same Worker.
 
-| | Production | Staging |
-| --- | --- | --- |
-| Worker | `starling` | `starling-staging` |
-| Routes | `starling.codes/*`, `*-preview.starling.codes/*` | `staging.starling.codes/*`, `*-preview-staging.starling.codes/*` |
-| Durable Objects | `USERS`=`User`, `THREADS`=`Thread`, `COMPUTE`=`ComputeHost` (container-backed) | same, isolated namespaces |
-| Migrations | `v1` (`UserDO`, `SandboxDO`), `v2` (+`ThreadDO`, `ComputeHost`; deletes `SandboxDO`), `v3` (renames `UserDO` -> `User`, `ThreadDO` -> `Thread`; data preserved) | same |
-| R2 (`STORAGE`) | `starling-storage` | `starling-storage-staging` |
-| `MACHINES_DOMAIN` | `machines.starling.codes` | `machines-staging.starling.codes` |
-| Cron | `0 3 * * *` (R2 retention sweep) | same |
+| | Production |
+| --- | --- |
+| Worker | `starling` |
+| Routes | `starling.codes/*`, `*-preview.starling.codes/*` |
+| Durable Objects | `USERS`=`User`, `THREADS`=`Thread`, `COMPUTE`=`ComputeHost` (container-backed) |
+| Migrations | `v1` (`UserDO`, `SandboxDO`), `v2` (+`ThreadDO`, `ComputeHost`; deletes `SandboxDO`), `v3` (renames `UserDO` -> `User`, `ThreadDO` -> `Thread`; data preserved) |
+| R2 (`STORAGE`) | `starling-storage` |
+| `MACHINES_DOMAIN` | `machines.starling.codes` |
+| Cron | `0 3 * * *` (R2 retention sweep) |
 
-`scripts/provision-cloudflare.ts` (run by CI as `npm run provision`; needs `TARGET_ENV` + the Cloudflare token) is idempotent and ensures: the R2 bucket; an Access **service token** `starling-worker-<env>`; an Access **application** on `*-<MACHINES_DOMAIN>` with a single Service Auth policy that includes only that token. Cloudflare returns a service token's secret exactly once, so it is written to `.wrangler/provision-secrets.json` (mode 0600, gitignored, masked in logs) and pushed as `MACHINES_ACCESS_CLIENT_ID` / `MACHINES_ACCESS_CLIENT_SECRET`. On later runs the token already exists and nothing is overwritten. To rotate: run with `ROTATE_ACCESS_TOKEN=1` and deploy.
+`scripts/provision-cloudflare.ts` (run by CI as `npm run provision`; needs the Cloudflare token) is idempotent and ensures: the R2 bucket; an Access **service token** `starling-worker-production`; an Access **application** on `*-<MACHINES_DOMAIN>` with a single Service Auth policy that includes only that token. Cloudflare returns a service token's secret exactly once, so it is written to `.wrangler/provision-secrets.json` (mode 0600, gitignored, masked in logs) and pushed as `MACHINES_ACCESS_CLIENT_ID` / `MACHINES_ACCESS_CLIENT_SECRET`. On later runs the token already exists and nothing is overwritten. To rotate: run with `ROTATE_ACCESS_TOKEN=1` and deploy.
 
-`PREVIEW_DOMAIN` and `MACHINES_DOMAIN` are hostname suffixes, appended to the resource identity with a **hyphen**, not a dot. The asset binding runs the Worker first for every path, so preview roots, assets, and WebSocket requests are authorized and proxied before the IDE's static assets can respond. Production and staging use distinct suffixes and Access applications.
+`PREVIEW_DOMAIN` and `MACHINES_DOMAIN` are hostname suffixes, appended to the resource identity with a **hyphen**, not a dot. The asset binding runs the Worker first for every path, so preview roots, assets, and WebSocket requests are authorized and proxied before the IDE's static assets can respond.
 
 For existing deployments, provision the new suffix-specific Access application before deploying. Legacy `*.machines…` Access applications are retained to protect previously enrolled endpoints; reconnect an existing machine to obtain its new single-level hostname. Reopening a preview resource issues a fresh URL with the new hostname. Old bookmarked preview URLs cannot redirect through a failed TLS handshake and must be replaced.
 
@@ -129,11 +129,11 @@ The Worker calls the machine hostname with `CF-Access-Client-Id` / `CF-Access-Cl
 ```bash
 npm ci
 npm run verify
-export CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... TARGET_ENV=staging   # or production
+export CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=...
 VITE_CLERK_PUBLISHABLE_KEY=pk_test_... npm run build
 npm run provision
-npx wrangler secret bulk --env staging < secrets.json
-npx wrangler deploy --env staging \
+npx wrangler secret bulk < secrets.json
+npx wrangler deploy \
   --var CLERK_PUBLISHABLE_KEY:pk_test_... \
   --var RUNTIME_IMAGE_REF:ghcr.io/<owner>/<repo>/runtime@sha256:<digest> \
   --var OPENSANDBOX_IMAGE_REF:docker.io/opensandbox/server@sha256:<digest> \
@@ -144,7 +144,7 @@ npx wrangler deploy --env staging \
 
 ## 5. Smoke test
 
-`main.yml` retries `GET /healthz` (expects `"service":"starling"` and `"authMode":"clerk"`) for about two minutes, then checks the gates below. Run the same checks by hand (adjust the origin for staging):
+`main.yml` retries `GET /healthz` (expects `"service":"starling"` and `"authMode":"clerk"`) for about two minutes, then checks the gates below. Run the same checks by hand:
 
 ```bash
 BASE_URL="https://starling.codes"
@@ -160,10 +160,10 @@ test "$(status "${BASE_URL}/")" = "200"
 ## 6. Rollback
 
 - **Automatic**: if the smoke step fails, `main.yml` runs `wrangler rollback --yes` (no version id = previous deployment). No version id has to be captured beforehand.
-- **Manual**: dispatch `rollback.yml` with the environment, an optional version id (`npx wrangler deployments list`), and a reason. Or locally: `npx wrangler rollback [<VERSION_ID>] [--env staging] --yes`.
+- **Manual**: dispatch `rollback.yml` with an optional version id (`npx wrangler deployments list`), and a reason. Or locally: `npx wrangler rollback [<VERSION_ID>] --yes`.
 - **What rollback does not undo**: Durable Object migrations and SQLite data. The `v2` migration deleted `SandboxDO`; a version that still expects it cannot be rolled back to. Keep `User` / `Thread` schema changes additive, bump `SYNC_SCHEMA_VERSION` for breaking replica layout changes, and note that R2 checkpoints are immutable per id (the User DO keeps the latest 3 per sandbox). Rollback of container image changes is UNVERIFIED; the runtime image digest is a Worker var, so it follows the Worker version.
 
-Durable Object code updates are deferred by default for up to five minutes, so a successful deployment can temporarily serve old runtime behavior in existing threads. For validation against idle staging objects, apply the tested version with `npx wrangler versions deploy <version>@100% --env staging --yes --durable-objects-code-update-mode immediate`. This resets active objects, so finish their runs first. Keep the default deferral for normal deployments. [Cloudflare code-update behavior](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/).
+Durable Object code updates are deferred by default for up to five minutes, so a successful deployment can temporarily serve old runtime behavior in existing threads.
 
 ---
 

@@ -58,7 +58,7 @@ flowchart LR
   Thread --> R2[("R2: checkpoints")]
 ```
 
-There is one deployment: a single Worker (`starling`, plus `starling-staging`) with the bindings `USERS`, `THREADS`, `COMPUTE`, `STORAGE`, `AI`. No D1, KV, Queues or Hyperdrive.
+There is one deployment: a single Worker (`starling`) with the bindings `USERS`, `THREADS`, `COMPUTE`, `STORAGE`, `AI`. No D1, KV, Queues or Hyperdrive.
 
 ---
 

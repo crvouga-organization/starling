@@ -4,17 +4,17 @@ import { parsePreviewHost } from "../src/worker/app.ts";
 import { machineHostname } from "../src/worker/machines/cloudflare-api.ts";
 
 describe("single-level resource hostnames", () => {
-  it("keeps production and staging inside the existing zone wildcard and separate from each other", () => {
-    for (const namespace of ["preview", "preview-staging", "machines", "machines-staging"]) {
+  it("keeps preview and machine hosts inside the zone wildcard", () => {
+    for (const namespace of ["preview", "machines"]) {
       const host = resourceHostname("sbx-123-3000", `${namespace}.starling.codes`);
       expect(host.split(".")).toHaveLength(3);
       expect(host).toMatch(/^[a-z0-9-]+\.starling\.codes$/);
     }
-    expect(machineHostname("mach_123", "machines-staging.starling.codes"))
-      .toBe("mach-123-machines-staging.starling.codes");
-    expect(parsePreviewHost("sbx-123-3000-preview-staging.starling.codes", "preview-staging.starling.codes"))
+    expect(machineHostname("mach_123", "machines.starling.codes"))
+      .toBe("mach-123-machines.starling.codes");
+    expect(parsePreviewHost("sbx-123-3000-preview.starling.codes", "preview.starling.codes"))
       .toEqual({ sandboxId: "sbx-123", port: 3000 });
-    expect(parsePreviewHost("sbx-123-3000-preview-staging.starling.codes", "preview.starling.codes")).toBeNull();
+    expect(parsePreviewHost("sbx-123-3000-machines.starling.codes", "preview.starling.codes")).toBeNull();
   });
 
   it("rejects nested, neighboring, malformed, and overlong preview hosts", () => {
