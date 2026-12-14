@@ -13,7 +13,7 @@
  *  4. Fails loudly, printing the exact nameservers to set at the registrar, while the zone is
  *     not yet active (i.e. the registrar still delegates to someone else).
  *
- * Env: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, TARGET_ENV (production|staging),
+ * Env: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID,
  * optional CLERK_SECRET_KEY (sk_live_… enables the Clerk CNAME step).
  * Token needs: Zone:Read, DNS:Edit (and Zone:Edit only if the zone must be created).
  */
@@ -26,7 +26,6 @@ const PLACEHOLDER_IPV6 = "100::";
 
 const token = process.env.CLOUDFLARE_API_TOKEN ?? "";
 const accountId = process.env.CLOUDFLARE_ACCOUNT_ID ?? "";
-const targetEnv = process.env.TARGET_ENV === "staging" ? "staging" : "production";
 
 if (!token || !accountId) {
   console.error("::error::CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are required.");
@@ -70,10 +69,7 @@ async function cf<T>(method: string, path: string, body?: unknown): Promise<T> {
   return json.result;
 }
 
-const hostnames =
-  targetEnv === "staging"
-    ? [`staging.${ZONE_NAME}`, `*.${ZONE_NAME}`]
-    : [ZONE_NAME, `*.${ZONE_NAME}`];
+const hostnames = [ZONE_NAME, `*.${ZONE_NAME}`];
 
 async function findOrCreateZone(): Promise<Zone> {
   const zones = await cf<Zone[]>("GET", `/zones?name=${ZONE_NAME}&account.id=${accountId}`);
@@ -154,7 +150,7 @@ async function ensureDmarcTxt(zone: Zone): Promise<void> {
 /** Clerk production domains require unproxied CNAMEs (proxying breaks cert issuance + email). */
 async function ensureClerkRecords(zone: Zone): Promise<void> {
   const clerkKey = process.env.CLERK_SECRET_KEY ?? "";
-  if (targetEnv !== "production" || !clerkKey.startsWith("sk_live_")) {
+  if (!clerkKey.startsWith("sk_live_")) {
     console.log("skip: Clerk DNS records (needs production target and an sk_live_ CLERK_SECRET_KEY)");
     return;
   }

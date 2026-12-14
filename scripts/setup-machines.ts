@@ -3,7 +3,6 @@
  * Interactive, idempotent setup for "Connect machine" (user-owned compute).
  *
  *   npm run setup:machines                    # production
- *   npm run setup:machines -- --env staging
  *   npm run setup:machines -- --reconfigure   # replace the Cloudflare token even if one is stored
  *
  * Each step checks first and only acts when something is missing, so it is safe to re-run:
@@ -25,7 +24,7 @@
 
 import { randomBytes } from "node:crypto";
 import { CloudflareApi } from "../src/worker/machines/cloudflare-api.ts";
-import { namesFor, type TargetEnv } from "./provision-cloudflare.ts";
+import { namesFor } from "./provision-cloudflare.ts";
 import { ask, askHidden, c, fail, ok, openUrl, parseJson, run, skip, sleep, step } from "./lib/interactive.ts";
 
 const ZONE_NAME = "starling.codes";
@@ -33,16 +32,10 @@ const WORKFLOW = "main.yml";
 const CF_API = "https://api.cloudflare.com/client/v4";
 const RECONFIGURE = process.argv.includes("--reconfigure");
 
-function argValue(flag: string): string | undefined {
-  const i = process.argv.indexOf(flag);
-  return i === -1 ? undefined : process.argv[i + 1];
-}
-
-const envArg = argValue("--env") ?? "production";
-if (envArg !== "production" && envArg !== "staging") fail("--env must be production or staging.");
-const ENV: TargetEnv = envArg;
-const ORIGIN = ENV === "staging" ? "https://staging.starling.codes" : "https://starling.codes";
-const NAMES = namesFor(ENV);
+if (process.argv.some((arg) => arg === "--env" || arg.startsWith("--env="))) fail("Machine setup only supports production. Omit --env.");
+const ENV = "production";
+const ORIGIN = "https://starling.codes";
+const NAMES = namesFor();
 
 // ---------------------------------------------------------------------------
 // Live state
@@ -309,7 +302,7 @@ async function ensureMachinesToken(slug: string, settings: RepoSettings, live: M
 
 async function deploy(slug: string, options: { rotateAccessToken?: boolean } = {}): Promise<void> {
   const startedAt = Date.now();
-  const args = ["gh", "workflow", "run", WORKFLOW, "-R", slug, "--ref", "main", "-f", `target_environment=${ENV}`];
+  const args = ["gh", "workflow", "run", WORKFLOW, "-R", slug, "--ref", "main"];
   if (options.rotateAccessToken) args.push("-f", "rotate_access_token=true");
   const dispatch = run(args);
   if (!dispatch.ok) fail(`Could not start the deploy:\n${dispatch.stderr}`);

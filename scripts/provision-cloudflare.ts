@@ -2,7 +2,7 @@
 /**
  * Idempotent Cloudflare bootstrap, run from CI before `wrangler deploy` (`npm run provision`).
  *
- * Ensures, for TARGET_ENV (production | staging):
+ * Ensures for production:
  *  1. the R2 bucket exists
  *  2. an Access service token exists (the Worker authenticates to machine hostnames with it)
  *  3. an Access application on `*-<machines domain>` with one Service Auth policy for that token
@@ -11,7 +11,7 @@
  * issued here, it is written to a 0600 file (default `.wrangler/provision-secrets.json`, which is
  * gitignored) for the workflow to feed to `wrangler secret bulk`. Secrets are never printed.
  *
- * Env: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, TARGET_ENV, optional MACHINES_DOMAIN,
+ * Env: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, optional MACHINES_DOMAIN,
  * ROTATE_ACCESS_TOKEN=1, PROVISION_SECRETS_OUT, CLOUDFLARE_API_BASE (tests).
  */
 
@@ -19,35 +19,18 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFi
 import path from "node:path";
 import { CloudflareApi } from "../src/worker/machines/cloudflare-api.ts";
 
-export type TargetEnv = "production" | "staging";
-
-export interface TargetNames {
-  readonly bucket: string;
-  readonly machinesDomain: string;
-  readonly serviceTokenName: string;
-  readonly accessAppName: string;
-}
-
-export function namesFor(env: TargetEnv, machinesDomainOverride?: string): TargetNames {
-  return env === "staging"
-    ? {
-        bucket: "starling-storage-staging",
-        machinesDomain: machinesDomainOverride || "machines-staging.starling.codes",
-        serviceTokenName: "starling-worker-staging",
-        accessAppName: "Starling machines (staging, single-level)",
-      }
-    : {
-        bucket: "starling-storage",
-        machinesDomain: machinesDomainOverride || "machines.starling.codes",
-        serviceTokenName: "starling-worker-production",
-        accessAppName: "Starling machines (production, single-level)",
-      };
+export function namesFor(machinesDomain = "machines.starling.codes") {
+  return {
+    bucket: "starling-storage",
+    machinesDomain,
+    serviceTokenName: "starling-worker-production",
+    accessAppName: "Starling machines (production, single-level)",
+  };
 }
 
 export interface ProvisionOptions {
   readonly accountId: string;
   readonly apiToken: string;
-  readonly env: TargetEnv;
   readonly machinesDomain?: string;
   readonly rotateAccessToken?: boolean;
   /** Where freshly issued Worker secrets are written (0600). */
@@ -67,7 +50,7 @@ export interface ProvisionReport {
 
 export async function provision(options: ProvisionOptions): Promise<ProvisionReport> {
   const log = options.log ?? (() => {});
-  const names = namesFor(options.env, options.machinesDomain);
+  const names = namesFor(options.machinesDomain);
   const api = new CloudflareApi({
     accountId: options.accountId,
     apiToken: options.apiToken,
@@ -126,16 +109,10 @@ async function main(): Promise<void> {
     console.error("CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are required.");
     process.exit(2);
   }
-  const target = process.env["TARGET_ENV"] ?? "production";
-  if (target !== "production" && target !== "staging") {
-    console.error("TARGET_ENV must be 'production' or 'staging'.");
-    process.exit(2);
-  }
   try {
     const report = await provision({
       accountId,
       apiToken,
-      env: target,
       machinesDomain: process.env["MACHINES_DOMAIN"],
       rotateAccessToken: process.env["ROTATE_ACCESS_TOKEN"] === "1",
       secretsOut: process.env["PROVISION_SECRETS_OUT"] ?? ".wrangler/provision-secrets.json",

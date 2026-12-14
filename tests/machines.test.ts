@@ -698,20 +698,20 @@ describe("scripts/provision-cloudflare (in-test Cloudflare)", () => {
   const run = (extra: { rotateAccessToken?: boolean } = {}) => {
     const lines: string[] = [];
     const secretsOut = join(dir, "out", "secrets.json");
-    return provision({ accountId: "acct", apiToken: API_TOKEN, env: "staging", secretsOut, baseUrl: cf.baseUrl, log: (l) => lines.push(l), ...extra }).then((report) => ({ report, lines, secretsOut }));
+    return provision({ accountId: "acct", apiToken: API_TOKEN, secretsOut, baseUrl: cf.baseUrl, log: (l) => lines.push(l), ...extra }).then((report) => ({ report, lines, secretsOut }));
   };
 
   it("creates bucket, service token and Access app; writes secrets 0600; logs no secrets", async () => {
     const { report, lines, secretsOut } = await run();
-    expect(report.bucket).toEqual({ name: "starling-storage-staging", created: true });
-    expect(report.accessApp.domain).toBe("*-machines-staging.starling.codes");
+    expect(report.bucket).toEqual({ name: "starling-storage", created: true });
+    expect(report.accessApp.domain).toBe("*-machines.starling.codes");
     expect(report.secretNames).toEqual(["MACHINES_ACCESS_CLIENT_ID", "MACHINES_ACCESS_CLIENT_SECRET"]);
     expect(JSON.parse(readFileSync(secretsOut, "utf8"))).toMatchObject({ MACHINES_ACCESS_CLIENT_SECRET: "SECRET-VALUE-ISSUED-ONCE" });
     expect(statSync(secretsOut).mode & 0o777).toBe(0o600);
     expect(lines.join("\n")).not.toMatch(/SECRET-VALUE|cid-|CF_API/);
     const policy = [...cf.policies.values()][0]![0]!.body as any;
     expect(policy).toMatchObject({ decision: "non_identity", include: [{ service_token: { token_id: cf.serviceTokens[0]!.id } }] });
-    expect(cf.apps[0]!.domain).toBe("*-machines-staging.starling.codes");
+    expect(cf.apps[0]!.domain).toBe("*-machines.starling.codes");
   });
 
   it("is idempotent: a second run creates nothing and issues no secret; rotate issues a new one", async () => {
