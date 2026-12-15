@@ -50,7 +50,7 @@ export async function inspectWorkspace(port: ExecutionPort, target: WorkspaceTar
     ].filter(Boolean).join("\n") };
   }
   if (target.kind === "service") {
-    const result = await port.exec(["node", "/usr/local/bin/sandbox-supervisor.mjs", "mockingbird", "status"],
+    const result = await port.exec(["node", "/usr/local/bin/sandbox-supervisor.mjs", "emulates", "status"],
       { cwd: "/workspace", timeoutMs: 10000, maxOutputBytes: 65536 });
     if (result.exitCode || result.truncated) throw new Error("Service status unavailable");
     const status = JSON.parse(result.stdout);

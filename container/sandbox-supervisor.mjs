@@ -30,6 +30,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
+import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -429,6 +430,17 @@ async function handleProcessCommand(subcommand, rawArgs) {
 // 2. Emulates Fleet Lifecycle, Readiness & Archive Export/Import
 // ============================================================================
 
+// The v1 envelope was renamed. Verify its original checksum before resealing
+// the in-memory copy, without rewriting checkpoint blobs or user service data.
+async function archiveForImport(archive) {
+  if (archive?.format !== "mockingbird.fleet/v1") return archive;
+  const runtime = createRequire(path.join(DEFAULT_MOCKINGBIRD_ROOT, "package.json"));
+  const { sealArchive } = await import(runtime.resolve("emulates/runtime/core"));
+  const { sha256, ...content } = archive;
+  if (sealArchive(content).sha256 !== sha256) throw new Error("Corrupt legacy fleet archive");
+  return sealArchive({ ...content, format: "emulates.fleet/v1" });
+}
+
 function mockingbirdHeaders(adminKey) {
   const headers = { accept: "application/json" };
   if (adminKey) {
@@ -709,7 +721,7 @@ async function handleMockingbirdCommand(subcommand, rawArgs) {
       const raw = flags.in
         ? await readFile(path.resolve(String(flags.in)), "utf8")
         : await readStdinText();
-      const archive = JSON.parse(raw);
+      const archive = await archiveForImport(JSON.parse(raw));
       const payload = flags.namespace
         ? { archive, namespace: String(flags.namespace) }
         : { archive };

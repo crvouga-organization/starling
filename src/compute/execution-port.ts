@@ -190,15 +190,15 @@ export function createExecutionPort(raw: RawExecutionPort, opts: ExecutionPortOp
     const carried = { ref: ctx.parent?.manifest.mockingbird ?? null, bytes: null };
     let status: Record<string, unknown>;
     try {
-      status = await supervisor(["mockingbird", "status"]);
+      status = await supervisor(["emulates", "status"]);
     } catch {
       return carried;
     }
     if (status.running !== true) return carried;
-    const archivePath = `${transferDir}/mockingbird.json`;
+    const archivePath = `${transferDir}/emulates.json`;
     try {
-      await supervisor(["mockingbird", "wait-idle"], 60_000);
-      await supervisor(["mockingbird", "export", `--out=${archivePath}`], 60_000);
+      await supervisor(["emulates", "wait-idle"], 60_000);
+      await supervisor(["emulates", "export", `--out=${archivePath}`], 60_000);
       const bytes = await raw.readFile(archivePath);
       return { ref: { sha256: await sha256Hex(bytes), size: bytes.byteLength }, bytes };
     } catch {
@@ -320,13 +320,13 @@ export function createExecutionPort(raw: RawExecutionPort, opts: ExecutionPortOp
   }
 
   async function restoreMockingbird(bytes: Uint8Array): Promise<boolean> {
-    const archivePath = `${transferDir}/mockingbird.json`;
+    const archivePath = `${transferDir}/emulates.json`;
     try {
       await raw.writeFile(archivePath, bytes);
-      if ((await supervisor(["mockingbird", "status"])).running !== true) {
-        await supervisor(["mockingbird", "start"], 60_000);
+      if ((await supervisor(["emulates", "status"])).running !== true) {
+        await supervisor(["emulates", "start"], 60_000);
       }
-      await supervisor(["mockingbird", "import", `--in=${archivePath}`], 60_000);
+      await supervisor(["emulates", "import", `--in=${archivePath}`], 60_000);
       return true;
     } catch {
       return false; // e.g. the restored workspace has no fleet config: files still restore.

@@ -1,8 +1,9 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
+import { sealArchive } from "emulates/runtime/core";
 import { expect, it } from "vitest";
 
 const run = promisify(execFile);
@@ -37,6 +38,17 @@ it("checks protocol health and snapshots a standalone PostgreSQL and Stripe flee
     const file = join(root, "archive.json");
     expect((await supervisor("export", "--out=" + file)).bytes).toBeGreaterThan(0);
     expect((await supervisor("import", "--in=" + file)).imported).toBe(true);
+    const { sha256, ...content } = JSON.parse(await readFile(file, "utf8"));
+    // Versions shipped in the previous Starling sandbox image.
+    const { services } = content.namespaces.default;
+    services.postgres.packageVersion = "3.27.1";
+    services.stripe.packageVersion = "3.23.1";
+    const legacy = JSON.stringify(sealArchive({ ...content, format: "mockingbird.fleet/v1" }));
+    await writeFile(file, legacy);
+    expect((await supervisor("import", "--in=" + file)).imported).toBe(true);
+    expect(await readFile(file, "utf8")).toBe(legacy);
+    await writeFile(file, JSON.stringify({ ...JSON.parse(legacy), sha256 }));
+    await expect(supervisor("import", "--in=" + file)).rejects.toThrow("Corrupt legacy fleet archive");
     await supervisor("stop");
     await rename(join(root, "emulates.json"), join(root, "mockingbird.json"));
     expect((await supervisor("start", "--no-dashboard")).services.sort()).toEqual(["postgres", "stripe"]);
