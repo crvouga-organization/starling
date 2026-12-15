@@ -161,7 +161,7 @@ export class LocalDirRawPort implements RawExecutionPort {
   }
 
   #simulateMockingbird(argv: readonly string[]): ExecResult | null {
-    if (argv[0] !== "node" || (argv[1] !== SUPERVISOR_PATH && argv[1] !== "/usr/local/bin/sandbox-supervisor.mjs") || argv[2] !== "mockingbird") return null;
+    if (argv[0] !== "node" || (argv[1] !== SUPERVISOR_PATH && argv[1] !== "/usr/local/bin/sandbox-supervisor.mjs") || argv[2] !== "emulates") return null;
     const flag = (name: string) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
     const ok = (body: unknown): ExecResult => ({
       exitCode: 0,

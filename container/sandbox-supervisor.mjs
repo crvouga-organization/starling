@@ -30,6 +30,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
+import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -429,6 +430,36 @@ async function handleProcessCommand(subcommand, rawArgs) {
 // 2. Emulates Fleet Lifecycle, Readiness & Archive Export/Import
 // ============================================================================
 
+// Only migrate the service versions shipped in the previous sandbox image.
+// Leave unknown versions for the fleet's normal compatibility checks.
+const legacyServiceVersions = new Map([
+  ["postgres", "3.27.1"],
+  ["redis", "2.23.1"],
+  ["aws", "0.21.1"],
+  ["stripe", "3.23.1"],
+  ["resend", "3.21.1"],
+]);
+
+async function archiveForImport(archive) {
+  if (archive?.format !== "mockingbird.fleet/v1") return archive;
+  const runtime = createRequire(path.join(DEFAULT_MOCKINGBIRD_ROOT, "package.json"));
+  const { sealArchive } = await import(runtime.resolve("emulates/runtime/core"));
+  const { sha256, ...content } = archive;
+  if (sealArchive(content).sha256 !== sha256) throw new Error("Corrupt legacy fleet archive");
+  // Translate only the codec metadata on the parsed copy. Service records and
+  // the original checkpoint blob must retain their exact user-provided values.
+  for (const namespace of Object.values(content.namespaces)) {
+    for (const [name, child] of Object.entries(namespace.services)) {
+      const version = legacyServiceVersions.get(child.target ?? name);
+      if (version && child.packageVersion === version) child.packageVersion = "1.2.1";
+      if (/^mockingbird\.(boot|postgres|redis|snapshot)\/v1$/.test(child.state?.format)) {
+        child.state.format = child.state.format.replace(/^mockingbird\./, "emulates.");
+      }
+    }
+  }
+  return sealArchive({ ...content, format: "emulates.fleet/v1" });
+}
+
 function mockingbirdHeaders(adminKey) {
   const headers = { accept: "application/json" };
   if (adminKey) {
@@ -709,7 +740,7 @@ async function handleMockingbirdCommand(subcommand, rawArgs) {
       const raw = flags.in
         ? await readFile(path.resolve(String(flags.in)), "utf8")
         : await readStdinText();
-      const archive = JSON.parse(raw);
+      const archive = await archiveForImport(JSON.parse(raw));
       const payload = flags.namespace
         ? { archive, namespace: String(flags.namespace) }
         : { archive };

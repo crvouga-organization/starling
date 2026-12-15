@@ -512,7 +512,7 @@ export function createThreadToolRegistry(d: AgentRuntimeDeps): AgentToolRegistry
       const snapshot = "/workspace/emulator-snapshot.json";
       const args = operation === "export_archive" ? ["export", "--out=" + snapshot]
         : operation === "import_archive" ? ["import", "--in=" + snapshot] : [operation];
-      const result = await port.exec(["node", SUPERVISOR, "mockingbird", ...args], { cwd: "/workspace", timeoutMs: 120_000 });
+      const result = await port.exec(["node", SUPERVISOR, "emulates", ...args], { cwd: "/workspace", timeoutMs: 120_000 });
       if (result.exitCode !== 0 || result.truncated || (operation !== "start" && operation !== "stop")) return result;
 
       // The supervisor reports public service names. Never store the admin endpoint or credentials.
@@ -535,7 +535,7 @@ export function createThreadToolRegistry(d: AgentRuntimeDeps): AgentToolRegistry
       return result;
     }),
     mockingbird_discover: () =>
-      withSandbox((p) => p.exec(["node", SUPERVISOR, "mockingbird", "status"], { cwd: "/workspace", timeoutMs: 30_000 }), {
+      withSandbox((p) => p.exec(["node", SUPERVISOR, "emulates", "status"], { cwd: "/workspace", timeoutMs: 30_000 }), {
         mutates: false,
       }),
   });
