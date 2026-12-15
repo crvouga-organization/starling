@@ -17,7 +17,7 @@ export interface FakeMockingbird {
 
 /**
  * A RawExecutionPort backed by a temp directory on this machine: commands, tar and the real
- * in-sandbox supervisor script run for real; only the Mockingbird fleet (a heavyweight Node
+ * in-sandbox supervisor script run for real; only the Emulates fleet (a heavyweight Node
  * service) is simulated. Two instances model two different physical environments.
  */
 export class LocalDirRawPort implements RawExecutionPort {

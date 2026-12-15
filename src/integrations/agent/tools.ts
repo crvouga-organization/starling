@@ -392,7 +392,7 @@ export const AGENT_TOOL_DEFINITIONS = {
     }),
   },
 
-  // --- Emulator (Mockingbird) ---
+  // --- Emulator (Emulates) ---
   mockingbird_discover: {
     name: "mockingbird_discover",
     category: "mockingbird",
@@ -406,7 +406,7 @@ export const AGENT_TOOL_DEFINITIONS = {
     name: "mockingbird_fleet_control",
     category: "mockingbird",
     description:
-      "Start or stop the local emulator fleet configured in mockingbird.json. Export or import its snapshot at /workspace/emulator-snapshot.json.",
+      "Start or stop the local emulator fleet configured in emulates.json. Export or import its snapshot at /workspace/emulator-snapshot.json.",
     inputSchema: z.object({
       sandboxId: z.string().min(1).optional(),
       operation: z.enum(["start", "stop", "export_archive", "import_archive"]),

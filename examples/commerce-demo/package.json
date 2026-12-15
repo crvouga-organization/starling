@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Representative Starling example application (Lark Goods) exercising PostgreSQL, S3, Stripe, and Email via Mockingbird.",
+  "description": "Representative Starling example application (Lark Goods) exercising PostgreSQL, S3, Stripe, and Email via Emulates.",
   "scripts": {
     "dev": "node src/app.ts",
     "test": "vitest run ../../tests/commerce-demo.test.ts"

@@ -400,7 +400,7 @@ function checkNoCompetingInfraDeps(): CheckResult {
     "@anthropic-ai/sdk",
     "@google/genai",
     "@google/generative-ai",
-    "@crvouga/mockingbird-service-openai",
+    "emulates/openai",
     // Legacy GitHub OAuth / App packages (Clerk manages GitHub OAuth)
     "@octokit/auth-app",
     "@octokit/oauth-methods",
@@ -443,7 +443,7 @@ function checkWorkersAiExclusive(srcFiles: readonly string[]): CheckResult {
 
   const bannedFilePattern = /(?:^|\/)(?:codex|openai|siwc|claude|anthropic|gemini|grok|xai)(?:[._/-]|$)/i;
   const bannedImportPattern =
-    /^(?:openai|@openai\/|@anthropic-ai\/|@google\/gen|@google\/generative-ai|xai-sdk|grok|@crvouga\/mockingbird-service-openai)/i;
+    /^(?:openai|@openai\/|@anthropic-ai\/|@google\/gen|@google\/generative-ai|xai-sdk|grok|emulates\/openai)/i;
   const bannedCodePatterns: readonly { label: string; regex: RegExp }[] = [
     {
       label: "external AI coding-agent provider class/adapter",

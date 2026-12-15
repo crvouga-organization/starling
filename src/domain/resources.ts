@@ -139,7 +139,7 @@ export function canonicalResourceId(input: CanonicalResourceKeyInput): string {
 
 /**
  * Resolves the browser-tab destination URL for any associated resource.
- * External resources open directly on GitHub / Mockingbird / isolated Preview origins;
+ * External resources open directly on GitHub / Emulates / isolated Preview origins;
  * internal resources (files, artifacts, sandbox logs) open on a standalone, directly
  * addressable authenticated route in a new browser tab.
  */

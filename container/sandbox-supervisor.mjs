@@ -5,14 +5,14 @@
  * Backend-agnostic: invoked inside any sandbox (Cloudflare Sandbox container or OpenSandbox
  * container) through the execution port's `exec`, to manage:
  *  - Background application processes (start, stop, status, logs)
- *  - Mockingbird fleet startup, readiness, quiesce (`wait-idle`), and portable archive export/import
+ *  - Emulates fleet startup, readiness, quiesce (`wait-idle`), and portable archive export/import
  *  - The durable-state index (`state index`) that feeds portable, incremental checkpoints
  *
  * Security invariants:
  *  - Never persists or prints credentials; no GitHub credentials are ever present in a sandbox.
  *  - Strips sensitive parent environment variables before spawning untrusted app processes.
  *  - Redacts credential patterns from all logs, status reports, and error output.
- *  - Writes private Mockingbird connection manifests under mode 0600 inside a 0700 state directory.
+ *  - Writes private Emulates connection manifests under mode 0600 inside a 0700 state directory.
  */
 
 import { execFile, spawn } from "node:child_process";
@@ -42,13 +42,13 @@ const WORKSPACE_DIR =
   process.env.STARLING_WORKSPACE_DIR ||
   (existsSync("/workspace") ? "/workspace" : process.cwd());
 const DEFAULT_MOCKINGBIRD_ROOT =
-  process.env.STARLING_MOCKINGBIRD_ROOT || "/opt/starling/mockingbird";
+  process.env.STARLING_EMULATES_ROOT || process.env.STARLING_MOCKINGBIRD_ROOT || "/opt/starling/emulates";
 const PROCS_DIR = path.join(STATE_DIR, "processes");
 const LOGS_DIR = path.join(STATE_DIR, "logs");
 const MOCKINGBIRD_DIR = path.join(STATE_DIR, "mockingbird");
 
 const SENSITIVE_ENV_KEY_PATTERN =
-  /^(GITHUB_TOKEN|GH_TOKEN|SESSION_SECRET|MOCKINGBIRD_ADMIN_KEY|AWS_SESSION_TOKEN|CLOUDFLARE_API_TOKEN|HEROUI_AUTH_TOKEN|.*_SECRET|.*_PRIVATE_KEY)$/i;
+  /^(GITHUB_TOKEN|GH_TOKEN|SESSION_SECRET|EMULATES_ADMIN_KEY|MOCKINGBIRD_ADMIN_KEY|AWS_SESSION_TOKEN|CLOUDFLARE_API_TOKEN|HEROUI_AUTH_TOKEN|.*_SECRET|.*_PRIVATE_KEY)$/i;
 
 const SECRET_VALUE_PATTERNS = [
   /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{16,}\b/g,
@@ -57,7 +57,7 @@ const SECRET_VALUE_PATTERNS = [
   /\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*/gi,
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
-  /\b(x-mockingbird-admin-key|authorization|x-api-key|cookie|set-cookie)\s*[:=]\s*[^\s;,\n]+/gi,
+  /\b(x-emulates-admin-key|x-mockingbird-admin-key|authorization|x-api-key|cookie|set-cookie)\s*[:=]\s*[^\s;,\n]+/gi,
 ];
 
 function redactSecrets(text, knownSecrets = []) {
@@ -426,13 +426,13 @@ async function handleProcessCommand(subcommand, rawArgs) {
 }
 
 // ============================================================================
-// 2. Mockingbird Fleet Lifecycle, Readiness & Archive Export/Import
+// 2. Emulates Fleet Lifecycle, Readiness & Archive Export/Import
 // ============================================================================
 
 function mockingbirdHeaders(adminKey) {
   const headers = { accept: "application/json" };
   if (adminKey) {
-    headers["x-mockingbird-admin-key"] = adminKey;
+    headers["x-emulates-admin-key"] = adminKey;
   }
   return headers;
 }
@@ -458,7 +458,7 @@ async function resolveMockingbirdAdminBase(flags) {
 
 function resolveProjectRootForMockingbird(cwd, explicitRoot) {
   if (explicitRoot) return path.resolve(explicitRoot);
-  if (existsSync(path.join(cwd, "node_modules", "@crvouga", "mockingbird-fleet"))) {
+  if (existsSync(path.join(cwd, "node_modules", "emulates"))) {
     return cwd;
   }
   return DEFAULT_MOCKINGBIRD_ROOT;
@@ -467,7 +467,7 @@ function resolveProjectRootForMockingbird(cwd, explicitRoot) {
 async function handleMockingbirdCommand(subcommand, rawArgs) {
   const { flags } = parseFlags(rawArgs);
   await ensureStateDirs();
-  const adminKey = process.env.MOCKINGBIRD_ADMIN_KEY || "";
+  const adminKey = process.env.EMULATES_ADMIN_KEY || process.env.MOCKINGBIRD_ADMIN_KEY || "";
   const knownSecrets = adminKey ? [adminKey] : [];
 
   switch (subcommand) {
@@ -489,12 +489,14 @@ async function handleMockingbirdCommand(subcommand, rawArgs) {
       }
 
       const cwd = path.resolve(flags.cwd ? String(flags.cwd) : WORKSPACE_DIR);
-      const configPath = path.resolve(
-        cwd,
-        flags.config ? String(flags.config) : "mockingbird.json",
-      );
+      // Checkpoints may restore a workspace that still uses the old filename.
+      const defaultConfig = path.join(cwd, "emulates.json");
+      const legacyConfig = path.join(cwd, "mockingbird.json");
+      const configPath = flags.config
+        ? path.resolve(cwd, String(flags.config))
+        : !existsSync(defaultConfig) && existsSync(legacyConfig) ? legacyConfig : defaultConfig;
       if (!existsSync(configPath)) {
-        throw new Error(`Mockingbird config not found: ${configPath}`);
+        throw new Error(`Emulates config not found: ${configPath}`);
       }
 
       const projectRoot = resolveProjectRootForMockingbird(
@@ -527,10 +529,10 @@ async function handleMockingbirdCommand(subcommand, rawArgs) {
       const logFd = openSync(logPath, "a", 0o600);
       const childEnv = sanitizeEnvForAppProcess();
       if (adminKey) {
-        childEnv.MOCKINGBIRD_ADMIN_KEY = adminKey;
+        childEnv.EMULATES_ADMIN_KEY = adminKey;
       }
 
-      const child = spawn("mockingbird-fleet", cliArgs, {
+      const child = spawn("emulates", cliArgs, {
         cwd,
         env: childEnv,
         detached: true,
@@ -547,7 +549,7 @@ async function handleMockingbirdCommand(subcommand, rawArgs) {
           const errLogs = existsSync(logPath)
             ? redactSecrets(await readFile(logPath, "utf8"), knownSecrets).slice(-2000)
             : "";
-          throw new Error(`mockingbird-fleet exited before ready:\n${errLogs}`);
+          throw new Error(`emulates exited before ready:\n${errLogs}`);
         }
         readyManifest = await readJsonFile(readyFile);
         if (readyManifest?.adminBase) break;
@@ -556,7 +558,7 @@ async function handleMockingbirdCommand(subcommand, rawArgs) {
 
       if (!readyManifest?.adminBase) {
         await stopPidGracefully(child.pid);
-        throw new Error(`Timed out after ${timeoutMs}ms waiting for Mockingbird fleet readiness`);
+        throw new Error(`Timed out after ${timeoutMs}ms waiting for Emulates fleet readiness`);
       }
 
       if (existsSync(connectionsFile)) {
@@ -584,7 +586,7 @@ async function handleMockingbirdCommand(subcommand, rawArgs) {
         signal: AbortSignal.timeout(5000),
       });
       if (!statusRes.ok) {
-        throw new Error(`Mockingbird status check returned HTTP ${statusRes.status}`);
+        throw new Error(`Emulates status check returned HTTP ${statusRes.status}`);
       }
       const statusJson = await statusRes.json();
 
@@ -668,7 +670,7 @@ async function handleMockingbirdCommand(subcommand, rawArgs) {
         return emitJson({ ok: false, idle: false, status: 409 }, knownSecrets);
       }
       if (!res.ok) {
-        throw new Error(`Mockingbird wait-until-idle failed (${res.status})`);
+        throw new Error(`Emulates wait-until-idle failed (${res.status})`);
       }
       return emitJson({ ok: true, idle: true, namespace }, knownSecrets);
     }
@@ -689,7 +691,7 @@ async function handleMockingbirdCommand(subcommand, rawArgs) {
         signal: AbortSignal.timeout(Number(flags.timeout || 30000)),
       });
       if (!res.ok) {
-        throw new Error(`Mockingbird archive export failed (${res.status})`);
+        throw new Error(`Emulates archive export failed (${res.status})`);
       }
       const archiveText = await res.text();
       if (flags.out) {
@@ -722,13 +724,13 @@ async function handleMockingbirdCommand(subcommand, rawArgs) {
         signal: AbortSignal.timeout(Number(flags.timeout || 30000)),
       });
       if (!res.ok) {
-        throw new Error(`Mockingbird archive import failed (${res.status})`);
+        throw new Error(`Emulates archive import failed (${res.status})`);
       }
       return emitJson({ ok: true, imported: true }, knownSecrets);
     }
 
     default:
-      throw new Error(`Unknown mockingbird subcommand '${subcommand}'`);
+      throw new Error(`Unknown emulates subcommand '${subcommand}'`);
   }
 }
 
@@ -986,7 +988,7 @@ function printHelp() {
       "Domains & actions:",
       "  health",
       "  process     start|stop|status|logs",
-      "  mockingbird start|stop|status|wait-idle|export|import",
+      "  emulates start|stop|status|wait-idle|export|import",
       "  state       index",
       "",
     ].join("\n"),
@@ -1008,6 +1010,7 @@ async function main() {
     case "process":
       await handleProcessCommand(subcommand, rest);
       return;
+    case "emulates":
     case "mockingbird":
       await handleMockingbirdCommand(subcommand, rest);
       return;

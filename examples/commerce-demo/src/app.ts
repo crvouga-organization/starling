@@ -1,8 +1,8 @@
-import { createFleet, postgresParticipant } from "@crvouga/mockingbird-fleet/in-process";
-import { createRuntime as createAwsRuntime } from "@crvouga/mockingbird-service-aws";
-import { Database as PostgresDatabase, Snapshot as PostgresSnapshot } from "@crvouga/mockingbird-service-postgres";
-import { createRuntime as createResendRuntime } from "@crvouga/mockingbird-service-resend";
-import { createRuntime as createStripeRuntime } from "@crvouga/mockingbird-service-stripe";
+import { createFleet, postgresParticipant } from "emulates/fleet/in-process";
+import { createRuntime as createAwsRuntime } from "emulates/aws";
+import { Database as PostgresDatabase, Snapshot as PostgresSnapshot } from "emulates/postgres";
+import { createRuntime as createResendRuntime } from "emulates/resend";
+import { createRuntime as createStripeRuntime } from "emulates/stripe";
 import { Hono } from "hono";
 
 export interface CommerceOrder {
@@ -92,10 +92,10 @@ export async function seedCommerceFleet(fleet: CommerceFleet): Promise<void> {
     }
   });
 
-  // 2. Ensure S3 receipts bucket exists in Mockingbird AWS emulator
+  // 2. Ensure S3 receipts bucket exists in Emulates AWS emulator
   const createBucketRes = await fleet.fetch(
     "aws",
-    new Request("http://aws.mockingbird.test/lark-receipts", { method: "PUT" }),
+    new Request("http://aws.emulates.test/lark-receipts", { method: "PUT" }),
   );
   await createBucketRes.text();
 }
@@ -137,7 +137,7 @@ export function createCommerceDemoApp(fleet: CommerceFleet) {
     const orderId = c.req.param("orderId").replace(/[^A-Za-z0-9_-]/g, "");
     const res = await fleet.fetch(
       "aws",
-      new Request(`http://aws.mockingbird.test/lark-receipts/receipts/${orderId}.json`),
+      new Request(`http://aws.emulates.test/lark-receipts/receipts/${orderId}.json`),
     );
     if (!res.ok) return c.json({ error: "Receipt not found" }, 404);
     const body = await res.text();
@@ -175,7 +175,7 @@ export function createCommerceDemoApp(fleet: CommerceFleet) {
     const amountCents = unitPrice * quantity;
     const orderId = `ord_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 
-    // Step 1: Charge via Mockingbird Stripe emulator
+    // Step 1: Charge via Emulates Stripe emulator
     const stripeForm = new URLSearchParams({
       amount: String(amountCents),
       currency: "usd",
@@ -186,7 +186,7 @@ export function createCommerceDemoApp(fleet: CommerceFleet) {
     });
     const stripeRes = await fleet.fetch(
       "stripe",
-      new Request("http://stripe.mockingbird.test/v1/payment_intents", {
+      new Request("http://stripe.emulates.test/v1/payment_intents", {
         method: "POST",
         headers: {
           authorization: "Bearer sk_test_mockingbird",
@@ -203,7 +203,7 @@ export function createCommerceDemoApp(fleet: CommerceFleet) {
       );
     }
 
-    // Step 2: Store receipt object in Mockingbird S3 (AWS emulator)
+    // Step 2: Store receipt object in Emulates S3 (AWS emulator)
     const receiptKey = `receipts/${orderId}.json`;
     const receiptDoc = {
       orderId,
@@ -217,7 +217,7 @@ export function createCommerceDemoApp(fleet: CommerceFleet) {
     };
     const s3Res = await fleet.fetch(
       "aws",
-      new Request(`http://aws.mockingbird.test/lark-receipts/${receiptKey}`, {
+      new Request(`http://aws.emulates.test/lark-receipts/${receiptKey}`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(receiptDoc, null, 2),
@@ -228,10 +228,10 @@ export function createCommerceDemoApp(fleet: CommerceFleet) {
       return c.json({ error: `S3 receipt upload failed (${s3Res.status})` }, 502);
     }
 
-    // Step 3: Send order confirmation email via Mockingbird Resend emulator
+    // Step 3: Send order confirmation email via Emulates Resend emulator
     const resendRes = await fleet.fetch(
       "resend",
-      new Request("http://resend.mockingbird.test/emails", {
+      new Request("http://resend.emulates.test/emails", {
         method: "POST",
         headers: {
           authorization: "Bearer re_test_mockingbird",
@@ -248,7 +248,7 @@ export function createCommerceDemoApp(fleet: CommerceFleet) {
     const resendData = (await resendRes.json()) as { id?: string };
     const emailMessageId = resendData.id ?? "email_sent";
 
-    // Step 4: Persist order and decrement stock in Mockingbird PostgreSQL emulator
+    // Step 4: Persist order and decrement stock in Emulates PostgreSQL emulator
     const createdAt = new Date().toISOString();
     await fleet.run("postgres", (pg) => {
       const db = pg.value();
@@ -312,7 +312,7 @@ export function createCommerceDemoApp(fleet: CommerceFleet) {
   <div class="wrap">
     <header>
       <div><strong>Lark Goods</strong> <span style="color:#71717a;font-size:13px;">Example Storefront</span></div>
-      <span class="badge">Postgres · S3 · Stripe · Resend (Mockingbird)</span>
+      <span class="badge">Postgres · S3 · Stripe · Resend (Emulates)</span>
     </header>
     <label for="email" style="font-size:12px;color:#52525b;">Customer email</label>
     <input id="email" type="email" value="ada@larkgoods.example" />

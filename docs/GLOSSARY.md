@@ -52,7 +52,7 @@ Destinations:
 
 - **GitHub resources** (`Repository`, `Branch`, `Pull Request`, `Issue`, `Deployment`) open directly on `github.com`.
 - **Previews** open on their isolated subdomain origin (`<sandboxId>-<port>-preview.starling.codes`) with a short-lived signed preview ticket.
-- **Emulators** open their Mockingbird dashboard URL.
+- **Emulators** open their Emulates dashboard URL.
 - **Files, Artifacts, and Sandbox logs** open on a standalone, CSP-hardened authenticated route (`/resources/:threadId/:resourceId`).
 
 ### Execution Directives vs. Resources
@@ -77,8 +77,8 @@ Typed `@` prefixes in the composer fall into two distinct categories ([`src/doma
 - **Machine**: A user-owned computer registered under Settings -> Compute with a generated Docker Compose command. Statuses: `pending`, `online`, `offline`, `revoked`.
 - **Lease**: The User DO's grant of one physical environment to one logical sandbox. Exactly one valid lease exists per sandbox; it carries a fencing **generation** and expires unless renewed. An expired lease is not proof that compute stopped.
 - **Compute preference**: `automatic`, `cloud_only`, or `own_machines_only`.
-- **Checkpoint**: A portable, versioned, provider-independent snapshot in R2 (a JSON manifest plus content-addressed layers): repository (including uncommitted changes), workspace files, Mockingbird state and startup configuration. It excludes OS files, image contents, reconstructible dependencies, caches, temp files and process memory, and it is what lets a sandbox move between any two backends.
-- **Emulator**: A local, hermetic emulation of an external infrastructure dependency—powered by **Mockingbird** (Postgres, Redis, AWS, Stripe, Resend)—that exposes stable URLs for development, previews, and deterministic automated tests without touching production services.
+- **Checkpoint**: A portable, versioned, provider-independent snapshot in R2 (a JSON manifest plus content-addressed layers): repository (including uncommitted changes), workspace files, Emulates state and startup configuration. It excludes OS files, image contents, reconstructible dependencies, caches, temp files and process memory, and it is what lets a sandbox move between any two backends.
+- **Emulator**: A local, hermetic emulation of an external infrastructure dependency—powered by **Emulates** (Postgres, Redis, AWS, Stripe, Resend)—that exposes stable URLs for development, previews, and deterministic automated tests without touching production services.
 
 ---
 

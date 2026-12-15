@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createRuntime as createGitHubRuntime } from "@crvouga/mockingbird-service-github";
+import { createRuntime as createGitHubRuntime } from "emulates/github";
 import {
   createCommerceDemoApp,
   createCommerceFleet,
@@ -25,7 +25,7 @@ function toFetchImpl(
   };
 }
 
-describe("Dogfooding Starling GitHubClient against @crvouga/mockingbird-service-github in-process", () => {
+describe("Dogfooding Starling GitHubClient against emulates/github in-process", () => {
   const TEST_TOKEN = "ghp_starling_dogfood_token";
 
   function createDogfoodGitHub() {
@@ -33,6 +33,7 @@ describe("Dogfooding Starling GitHubClient against @crvouga/mockingbird-service-
       seed: 42,
       fixtures: {
         users: [
+          { login: "visitor", name: "Visitor", email: "visitor@starling.test" },
           {
             login: "octocat",
             name: "The Octocat",
@@ -65,6 +66,11 @@ describe("Dogfooding Starling GitHubClient against @crvouga/mockingbird-service-
         ],
       },
       tokens: {
+        ghp_non_collaborator_token: {
+          login: "visitor",
+          id: 102,
+          scopes: ["repo", "admin:repo_hook"],
+        },
         [TEST_TOKEN]: {
           login: "octocat",
           id: 101,
@@ -617,7 +623,7 @@ describe("Dogfooding Starling GitHubClient against @crvouga/mockingbird-service-
     expect(hooks).toHaveLength(1);
     expect(hooks[0]?.url).toBe(callbackUrl);
 
-    // 403 directly from @crvouga/mockingbird-service-github when caller lacks repo admin rights
+    // 403 directly from emulates/github when caller lacks repo admin rights
     const nonAdminClient = new GitHubClient({
       token: "ghp_non_collaborator_token",
       baseUrl: "http://github.local",

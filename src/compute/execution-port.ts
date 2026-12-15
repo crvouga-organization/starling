@@ -183,7 +183,7 @@ export function createExecutionPort(raw: RawExecutionPort, opts: ExecutionPortOp
     return cwd.startsWith(`${workspaceDir}/`) ? `${CHECKPOINT_WORKSPACE_DIR}${cwd.slice(workspaceDir.length)}` : null;
   }
 
-  /** Exports the Mockingbird archive when a fleet is running; otherwise carries the parent's forward. */
+  /** Exports the Emulates archive when a fleet is running; otherwise carries the parent's forward. */
   async function captureMockingbird(
     ctx: ExportContext,
   ): Promise<{ ref: CheckpointBlobRef | null; bytes: Uint8Array | null }> {
@@ -329,7 +329,7 @@ export function createExecutionPort(raw: RawExecutionPort, opts: ExecutionPortOp
       await supervisor(["mockingbird", "import", `--in=${archivePath}`], 60_000);
       return true;
     } catch {
-      return false; // e.g. the restored workspace has no mockingbird.json: files still restore.
+      return false; // e.g. the restored workspace has no fleet config: files still restore.
     } finally {
       await clean(archivePath);
     }
@@ -506,7 +506,7 @@ function validateManifest(json: string): CheckpointManifest {
     layerShas.add(layer.sha256);
   }
   if (manifest.mockingbird && !SHA256_HEX.test(manifest.mockingbird.sha256)) {
-    throw new CheckpointFormatError("Checkpoint Mockingbird reference is malformed");
+    throw new CheckpointFormatError("Checkpoint Emulates reference is malformed");
   }
   const paths = new Set(manifest.files.map((f) => f.path));
   if (paths.size !== manifest.files.length) throw new CheckpointFormatError("Checkpoint lists a path twice");

@@ -141,7 +141,7 @@ Nothing polls and nothing heartbeats. The only timers are Durable Object alarms,
 
 Format v1 is provider-independent: a JSON **manifest** in R2 plus content-addressed **layers**.
 
-- Captured: the repository including `.git` and uncommitted/untracked-but-not-ignored changes, other workspace files, the Mockingbird emulator archive, and the startup configuration (process name/command/cwd/port) to restart after restore.
+- Captured: the repository including `.git` and uncommitted/untracked-but-not-ignored changes, other workspace files, the Emulates emulator archive, and the startup configuration (process name/command/cwd/port) to restart after restore.
 - Never captured: OS files, image contents, reconstructible dependency/build/cache directories (`node_modules`, `.cache`, `dist`, `target`, …, see `CHECKPOINT_EXCLUDED_DIRS`), temp files, process memory. There is no live migration.
 - Layers are gzip tarballs holding only files changed since the parent checkpoint (`diffFileIndex`); unchanged files are never re-uploaded. The manifest lists every file with its layer; chain length is bounded (`maxLayerChain`).
 - Keys: `tenants/<user>/checkpoints/<sandbox>/<generation>-<seq>.json` and `tenants/<user>/caches/cas/<sha256>`; content addressing dedupes only within one user's data.
@@ -183,7 +183,7 @@ The client rejects the following:
 
 Each failure becomes a classified `ModelEndpointError`. Rate limits, 5xx responses and dropped connections are marked retryable, and the loop retries them. Other errors fail the run with `MODEL_ENDPOINT_ERROR` and the provider's own message, with the key removed. The run does not end as "Done". A removed endpoint fails with `MODEL_ENDPOINT_NOT_FOUND`, and a disabled model with `MODEL_ENDPOINT_MODEL_DISABLED`. Thread titles for these threads come from the same endpoint.
 
-The agent loop runs in the `Thread` Durable Object, never inside a sandbox. Tools (`exec_command`, process and file tools, `sandbox_provision`, `thread_*`, `resource_*`, `github_*`, Mockingbird) are Zod-validated and tenant-authorized. Execution tools go through `SandboxSession.use`, which acquires/renews a lease and restores a checkpoint on demand, and relocates the sandbox transparently if its environment disappears. User metadata changes go through `ThreadToUserOp`s.
+The agent loop runs in the `Thread` Durable Object, never inside a sandbox. Tools (`exec_command`, process and file tools, `sandbox_provision`, `thread_*`, `resource_*`, `github_*`, Emulates) are Zod-validated and tenant-authorized. Execution tools go through `SandboxSession.use`, which acquires/renews a lease and restores a checkpoint on demand, and relocates the sandbox transparently if its environment disappears. User metadata changes go through `ThreadToUserOp`s.
 
 **Brokered Git.** Sandboxes never hold GitHub credentials. Clone downloads a tarball with the user's token inside the Worker and unpacks it into the sandbox; push reads changed files from the sandbox and commits through the GitHub Git Data API (`src/worker/git-broker.ts`; at most 300 files and 5 MiB per file per push).
 
