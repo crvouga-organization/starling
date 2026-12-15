@@ -42,14 +42,14 @@ const STATE_DIR = process.env.STARLING_STATE_DIR || "/var/run/starling";
 const WORKSPACE_DIR =
   process.env.STARLING_WORKSPACE_DIR ||
   (existsSync("/workspace") ? "/workspace" : process.cwd());
-const DEFAULT_MOCKINGBIRD_ROOT =
-  process.env.STARLING_EMULATES_ROOT || process.env.STARLING_MOCKINGBIRD_ROOT || "/opt/starling/emulates";
+const DEFAULT_EMULATES_ROOT =
+  process.env.STARLING_EMULATES_ROOT || "/opt/starling/emulates";
 const PROCS_DIR = path.join(STATE_DIR, "processes");
 const LOGS_DIR = path.join(STATE_DIR, "logs");
-const MOCKINGBIRD_DIR = path.join(STATE_DIR, "mockingbird");
+const EMULATES_DIR = path.join(STATE_DIR, "emulates");
 
 const SENSITIVE_ENV_KEY_PATTERN =
-  /^(GITHUB_TOKEN|GH_TOKEN|SESSION_SECRET|EMULATES_ADMIN_KEY|MOCKINGBIRD_ADMIN_KEY|AWS_SESSION_TOKEN|CLOUDFLARE_API_TOKEN|HEROUI_AUTH_TOKEN|.*_SECRET|.*_PRIVATE_KEY)$/i;
+  /^(GITHUB_TOKEN|GH_TOKEN|SESSION_SECRET|.*_ADMIN_KEY|AWS_SESSION_TOKEN|CLOUDFLARE_API_TOKEN|HEROUI_AUTH_TOKEN|.*_SECRET|.*_PRIVATE_KEY)$/i;
 
 const SECRET_VALUE_PATTERNS = [
   /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{16,}\b/g,
@@ -58,7 +58,7 @@ const SECRET_VALUE_PATTERNS = [
   /\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*/gi,
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
-  /\b(x-emulates-admin-key|x-mockingbird-admin-key|authorization|x-api-key|cookie|set-cookie)\s*[:=]\s*[^\s;,\n]+/gi,
+  /\b(x-[a-z0-9-]+-admin-key|authorization|x-api-key|cookie|set-cookie)\s*[:=]\s*[^\s;,\n]+/gi,
 ];
 
 function redactSecrets(text, knownSecrets = []) {
@@ -100,7 +100,7 @@ function sanitizeName(name) {
 }
 
 async function ensureStateDirs() {
-  for (const dir of [STATE_DIR, PROCS_DIR, LOGS_DIR, MOCKINGBIRD_DIR]) {
+  for (const dir of [STATE_DIR, PROCS_DIR, LOGS_DIR, EMULATES_DIR]) {
     await mkdir(dir, { recursive: true, mode: 0o700 });
     await chmod(dir, 0o700).catch(() => {});
   }
@@ -430,6 +430,27 @@ async function handleProcessCommand(subcommand, rawArgs) {
 // 2. Emulates Fleet Lifecycle, Readiness & Archive Export/Import
 // ============================================================================
 
+// Older workspaces can have a differently named root config. Do not guess
+// between multiple fleets or follow symlinks outside the workspace.
+async function findFleetConfig(cwd) {
+  const preferred = path.join(cwd, "emulates.json");
+  if (existsSync(preferred)) return preferred;
+  let candidate;
+  for (const entry of await readdir(cwd, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+    const file = path.join(cwd, entry.name);
+    if ((await stat(file)).size > 1024 * 1024) continue;
+    const config = await readJsonFile(file).catch(() => null);
+    if (!config?.services || typeof config.services !== "object" || Array.isArray(config.services)) continue;
+    const services = Object.values(config.services);
+    if (!services.length || !services.every((s) => s && typeof s === "object" && !Array.isArray(s))) continue;
+    if (!Number.isInteger(config.control?.port) && !services.every((s) => Number.isInteger(s.port))) continue;
+    if (candidate) throw new Error("Multiple fleet configs found. Specify --config or use emulates.json");
+    candidate = file;
+  }
+  return candidate ?? preferred;
+}
+
 // Only migrate the service versions shipped in the previous sandbox image.
 // Leave unknown versions for the fleet's normal compatibility checks.
 const legacyServiceVersions = new Map([
@@ -441,8 +462,10 @@ const legacyServiceVersions = new Map([
 ]);
 
 async function archiveForImport(archive) {
-  if (archive?.format !== "mockingbird.fleet/v1") return archive;
-  const runtime = createRequire(path.join(DEFAULT_MOCKINGBIRD_ROOT, "package.json"));
+  if (archive?.format === "emulates.fleet/v1") return archive;
+  const legacy = /^([a-z][a-z0-9-]*)\.fleet\/v1$/.exec(archive?.format);
+  if (!legacy) return archive;
+  const runtime = createRequire(path.join(DEFAULT_EMULATES_ROOT, "package.json"));
   const { sealArchive } = await import(runtime.resolve("emulates/runtime/core"));
   const { sha256, ...content } = archive;
   if (sealArchive(content).sha256 !== sha256) throw new Error("Corrupt legacy fleet archive");
@@ -452,15 +475,16 @@ async function archiveForImport(archive) {
     for (const [name, child] of Object.entries(namespace.services)) {
       const version = legacyServiceVersions.get(child.target ?? name);
       if (version && child.packageVersion === version) child.packageVersion = "1.2.1";
-      if (/^mockingbird\.(boot|postgres|redis|snapshot)\/v1$/.test(child.state?.format)) {
-        child.state.format = child.state.format.replace(/^mockingbird\./, "emulates.");
+      const codec = /^([a-z][a-z0-9-]*)\.(boot|postgres|redis|snapshot)\/v1$/.exec(child.state?.format);
+      if (codec && codec[1] === legacy[1]) {
+        child.state.format = `emulates.${codec[2]}/v1`;
       }
     }
   }
   return sealArchive({ ...content, format: "emulates.fleet/v1" });
 }
 
-function mockingbirdHeaders(adminKey) {
+function emulatesHeaders(adminKey) {
   const headers = { accept: "application/json" };
   if (adminKey) {
     headers["x-emulates-admin-key"] = adminKey;
@@ -474,36 +498,36 @@ function fleetHealthUrl(adminBase) {
   return adminBase.replace(/\/fleet\/?$/, "") + "/health";
 }
 
-async function loadMockingbirdMeta() {
-  return readJsonFile(path.join(MOCKINGBIRD_DIR, "meta.json"));
+async function loadEmulatesMeta() {
+  return readJsonFile(path.join(EMULATES_DIR, "meta.json"));
 }
 
-async function resolveMockingbirdAdminBase(flags) {
+async function resolveEmulatesAdminBase(flags) {
   if (flags["admin-base"]) return String(flags["admin-base"]).replace(/\/+$/, "");
-  const ready = await readJsonFile(path.join(MOCKINGBIRD_DIR, "ready.json"));
+  const ready = await readJsonFile(path.join(EMULATES_DIR, "ready.json"));
   if (ready?.adminBase) return String(ready.adminBase).replace(/\/+$/, "");
-  const meta = await loadMockingbirdMeta();
+  const meta = await loadEmulatesMeta();
   if (meta?.adminBase) return String(meta.adminBase).replace(/\/+$/, "");
   return "http://127.0.0.1:9000/__admin/fleet";
 }
 
-function resolveProjectRootForMockingbird(cwd, explicitRoot) {
+function resolveProjectRootForEmulates(cwd, explicitRoot) {
   if (explicitRoot) return path.resolve(explicitRoot);
   if (existsSync(path.join(cwd, "node_modules", "emulates"))) {
     return cwd;
   }
-  return DEFAULT_MOCKINGBIRD_ROOT;
+  return DEFAULT_EMULATES_ROOT;
 }
 
-async function handleMockingbirdCommand(subcommand, rawArgs) {
+async function handleEmulatesCommand(subcommand, rawArgs) {
   const { flags } = parseFlags(rawArgs);
   await ensureStateDirs();
-  const adminKey = process.env.EMULATES_ADMIN_KEY || process.env.MOCKINGBIRD_ADMIN_KEY || "";
+  const adminKey = process.env.EMULATES_ADMIN_KEY || "";
   const knownSecrets = adminKey ? [adminKey] : [];
 
   switch (subcommand) {
     case "start": {
-      const existing = await loadMockingbirdMeta();
+      const existing = await loadEmulatesMeta();
       if (existing && isPidAlive(existing.pid)) {
         const ready = await readJsonFile(existing.readyFile);
         return emitJson(
@@ -520,23 +544,20 @@ async function handleMockingbirdCommand(subcommand, rawArgs) {
       }
 
       const cwd = path.resolve(flags.cwd ? String(flags.cwd) : WORKSPACE_DIR);
-      // Checkpoints may restore a workspace that still uses the old filename.
-      const defaultConfig = path.join(cwd, "emulates.json");
-      const legacyConfig = path.join(cwd, "mockingbird.json");
       const configPath = flags.config
         ? path.resolve(cwd, String(flags.config))
-        : !existsSync(defaultConfig) && existsSync(legacyConfig) ? legacyConfig : defaultConfig;
+        : await findFleetConfig(cwd);
       if (!existsSync(configPath)) {
         throw new Error(`Emulates config not found: ${configPath}`);
       }
 
-      const projectRoot = resolveProjectRootForMockingbird(
+      const projectRoot = resolveProjectRootForEmulates(
         cwd,
         flags["project-root"] ? String(flags["project-root"]) : undefined,
       );
-      const readyFile = path.join(MOCKINGBIRD_DIR, "ready.json");
-      const connectionsFile = path.join(MOCKINGBIRD_DIR, "connections.json");
-      const logPath = path.join(LOGS_DIR, "mockingbird.log");
+      const readyFile = path.join(EMULATES_DIR, "ready.json");
+      const connectionsFile = path.join(EMULATES_DIR, "connections.json");
+      const logPath = path.join(LOGS_DIR, "emulates.log");
       await rm(readyFile, { force: true });
 
       const cliArgs = [
@@ -608,11 +629,11 @@ async function handleMockingbirdCommand(subcommand, rawArgs) {
         dashboard: readyManifest.dashboard ?? null,
         startedAtMs: Date.now(),
       };
-      await writePrivateJson(path.join(MOCKINGBIRD_DIR, "meta.json"), meta);
+      await writePrivateJson(path.join(EMULATES_DIR, "meta.json"), meta);
 
       // Verify protocol health before returning ready.
       const statusRes = await fetch(fleetHealthUrl(adminBase), {
-        headers: mockingbirdHeaders(adminKey),
+        headers: emulatesHeaders(adminKey),
         redirect: "manual",
         signal: AbortSignal.timeout(5000),
       });
@@ -637,24 +658,24 @@ async function handleMockingbirdCommand(subcommand, rawArgs) {
     }
 
     case "stop": {
-      const meta = await loadMockingbirdMeta();
+      const meta = await loadEmulatesMeta();
       if (!meta) return emitJson({ ok: true, status: "not_running" });
       const res = await stopPidGracefully(meta.pid);
-      await rm(path.join(MOCKINGBIRD_DIR, "meta.json"), { force: true });
-      await rm(path.join(MOCKINGBIRD_DIR, "ready.json"), { force: true });
+      await rm(path.join(EMULATES_DIR, "meta.json"), { force: true });
+      await rm(path.join(EMULATES_DIR, "ready.json"), { force: true });
       return emitJson({ ok: true, pid: meta.pid, ...res });
     }
 
     case "status": {
-      const meta = await loadMockingbirdMeta();
+      const meta = await loadEmulatesMeta();
       const running = Boolean(meta && isPidAlive(meta.pid));
       if (!running) {
         return emitJson({ ok: true, running: false, ready: false });
       }
-      const adminBase = await resolveMockingbirdAdminBase(flags);
+      const adminBase = await resolveEmulatesAdminBase(flags);
       try {
         const res = await fetch(fleetHealthUrl(adminBase), {
-          headers: mockingbirdHeaders(adminKey),
+          headers: emulatesHeaders(adminKey),
           redirect: "manual",
           signal: AbortSignal.timeout(4000),
         });
@@ -686,13 +707,13 @@ async function handleMockingbirdCommand(subcommand, rawArgs) {
     }
 
     case "wait-idle": {
-      const adminBase = await resolveMockingbirdAdminBase(flags);
+      const adminBase = await resolveEmulatesAdminBase(flags);
       const namespace = String(flags.namespace || "default");
       const res = await fetch(
         `${adminBase}/wait-until-idle?namespace=${encodeURIComponent(namespace)}`,
         {
           method: "POST",
-          headers: mockingbirdHeaders(adminKey),
+          headers: emulatesHeaders(adminKey),
           redirect: "manual",
           signal: AbortSignal.timeout(Number(flags.timeout || 15000)),
         },
@@ -707,14 +728,14 @@ async function handleMockingbirdCommand(subcommand, rawArgs) {
     }
 
     case "export": {
-      const adminBase = await resolveMockingbirdAdminBase(flags);
+      const adminBase = await resolveEmulatesAdminBase(flags);
       const namespace = flags.namespace ? String(flags.namespace) : undefined;
       const allNamespaces = Boolean(flags["all-namespaces"]);
       const qs = namespace ? `?namespace=${encodeURIComponent(namespace)}` : "";
       const res = await fetch(`${adminBase}/archives/export${qs}`, {
         method: "POST",
         headers: {
-          ...mockingbirdHeaders(adminKey),
+          ...emulatesHeaders(adminKey),
           "content-type": "application/json",
         },
         body: JSON.stringify({ allNamespaces }),
@@ -736,7 +757,7 @@ async function handleMockingbirdCommand(subcommand, rawArgs) {
     }
 
     case "import": {
-      const adminBase = await resolveMockingbirdAdminBase(flags);
+      const adminBase = await resolveEmulatesAdminBase(flags);
       const raw = flags.in
         ? await readFile(path.resolve(String(flags.in)), "utf8")
         : await readStdinText();
@@ -747,7 +768,7 @@ async function handleMockingbirdCommand(subcommand, rawArgs) {
       const res = await fetch(`${adminBase}/archives/import`, {
         method: "POST",
         headers: {
-          ...mockingbirdHeaders(adminKey),
+          ...emulatesHeaders(adminKey),
           "content-type": "application/json",
         },
         body: JSON.stringify(payload),
@@ -993,7 +1014,7 @@ async function handleHealthCommand() {
     });
   }
 
-  const mbMeta = await loadMockingbirdMeta();
+  const fleetMeta = await loadEmulatesMeta();
   const workspaceExists = await stat(WORKSPACE_DIR)
     .then(() => true)
     .catch(() => false);
@@ -1003,10 +1024,10 @@ async function handleHealthCommand() {
     imageVersion: process.env.STARLING_SANDBOX_IMAGE_VERSION || "dev",
     workspaceExists,
     processes,
-    mockingbird: {
-      running: Boolean(mbMeta && isPidAlive(mbMeta.pid)),
-      adminBase: mbMeta?.adminBase ?? null,
-      dashboard: mbMeta?.dashboard ?? null,
+    emulates: {
+      running: Boolean(fleetMeta && isPidAlive(fleetMeta.pid)),
+      adminBase: fleetMeta?.adminBase ?? null,
+      dashboard: fleetMeta?.dashboard ?? null,
     },
   });
 }
@@ -1042,8 +1063,7 @@ async function main() {
       await handleProcessCommand(subcommand, rest);
       return;
     case "emulates":
-    case "mockingbird":
-      await handleMockingbirdCommand(subcommand, rest);
+      await handleEmulatesCommand(subcommand, rest);
       return;
     case "state":
       await handleStateCommand(subcommand, rest);

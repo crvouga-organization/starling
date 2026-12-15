@@ -488,7 +488,7 @@ function MentionKindIcon({ kind }: { kind: MentionKind }) {
       return <ResourceTypeIcon type="artifact" />;
     case "emulator":
     case "service":
-      return <ResourceTypeIcon type="mockingbird_fleet" />;
+      return <ResourceTypeIcon type="emulates_fleet" />;
     case "url":
       return <ResourceTypeIcon type="url" />;
   }

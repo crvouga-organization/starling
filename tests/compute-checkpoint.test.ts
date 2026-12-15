@@ -22,6 +22,8 @@ import {
   checkpointBlobKey,
   checkpointManifestKey,
   diffFileIndex,
+  parseCheckpointManifest,
+  unreferencedLayers,
   type CheckpointFileEntry,
   type CheckpointManifest,
   type FileIndexEntry,
@@ -378,39 +380,53 @@ describe("integrity and untrusted input", () => {
   });
 });
 
-describe("Mockingbird and processes", () => {
+describe("Emulates and processes", () => {
+  it("normalizes the standalone v1 archive reference for restore and retention", () => {
+    const archive = { sha256: "a".repeat(64), size: 128 };
+    const manifest = {
+      version: 1, sandboxId: "older", generation: 1, seq: 1,
+      files: [], layers: [], processes: [], legacyFleet: archive,
+    };
+    const parsed = parseCheckpointManifest(JSON.stringify(manifest));
+    expect(parsed.emulates).toEqual(archive);
+    expect(parsed).not.toHaveProperty("legacyFleet");
+    expect(unreferencedLayers([parsed], [parsed])).toEqual([]);
+    expect(unreferencedLayers([], [parsed])).toEqual([archive.sha256]);
+    expect(() => parseCheckpointManifest(JSON.stringify({ ...manifest, other: archive }))).toThrow(/ambiguous/i);
+  });
+
   it("round-trips the emulator archive as a content-addressed blob", async () => {
     const a = env();
     const b = env();
     const store = new InMemoryObjectStore();
-    a.mockingbird.running = true;
-    a.mockingbird.archive = '{"services":{"stripe":{"customers":1}}}';
-    a.write("mockingbird.json", "{}");
+    a.emulates.running = true;
+    a.emulates.archive = '{"services":{"stripe":{"customers":1}}}';
+    a.write("emulates.json", "{}");
     const cp1 = await written(a.port(), store);
-    expect(cp1.manifest.mockingbird).toEqual({
-      sha256: await sha256Hex(new TextEncoder().encode(a.mockingbird.archive)),
-      size: a.mockingbird.archive.length,
+    expect(cp1.manifest.emulates).toEqual({
+      sha256: await sha256Hex(new TextEncoder().encode(a.emulates.archive)),
+      size: a.emulates.archive.length,
     });
 
     expect((await checkpoint(a.port(), store, cp1)).kind).toBe("unchanged");
 
-    a.mockingbird.archive = '{"services":{"stripe":{"customers":2}}}';
+    a.emulates.archive = '{"services":{"stripe":{"customers":2}}}';
     const cp2 = await written(a.port(), store, cp1);
     expect(cp2.uploadedObjects).toBe(2); // archive blob + manifest, no new layer
-    expect(cp2.manifest.mockingbird!.sha256).not.toBe(cp1.manifest.mockingbird!.sha256);
+    expect(cp2.manifest.emulates!.sha256).not.toBe(cp1.manifest.emulates!.sha256);
 
     const report = await restore(b.port(), store, cp2.manifestKey);
-    expect(report.mockingbirdRestored).toBe(true);
-    expect(b.mockingbird.archive).toBe(a.mockingbird.archive);
+    expect(report.emulatesRestored).toBe(true);
+    expect(b.emulates.archive).toBe(a.emulates.archive);
   });
 
   it("carries the last archive forward when the fleet is not running", async () => {
     const a = env();
     const store = new InMemoryObjectStore();
-    a.mockingbird.running = true;
-    a.mockingbird.archive = '{"v":1}';
+    a.emulates.running = true;
+    a.emulates.archive = '{"v":1}';
     const cp1 = await written(a.port(), store);
-    a.mockingbird.running = false;
+    a.emulates.running = false;
     expect((await checkpoint(a.port(), store, cp1)).kind).toBe("unchanged");
   });
 

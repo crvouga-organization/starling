@@ -10,7 +10,7 @@ import type { CpuArch } from "./compute.ts";
  *  - `layers`: gzip tarballs holding only files that changed since the parent checkpoint
  *    (incremental: unchanged files are never re-uploaded).
  *  - `processes`: application startup configuration to restart after restore (no live process migration).
- *  - `mockingbird`: portable emulator archive blob (or null).
+ *  - `emulates`: portable emulator archive blob (or null).
  *
  * Never captured: OS files, immutable image contents, reconstructible dependency directories,
  * build caches, temp files and process memory (see `CHECKPOINT_EXCLUDED_DIRS`).
@@ -85,7 +85,7 @@ export interface CheckpointManifest {
   readonly files: readonly CheckpointFileEntry[];
   readonly layers: readonly CheckpointBlobRef[];
   readonly processes: readonly CheckpointProcessSpec[];
-  readonly mockingbird: CheckpointBlobRef | null;
+  readonly emulates: CheckpointBlobRef | null;
   readonly totals: { readonly fileCount: number; readonly bytes: number };
 }
 
@@ -150,6 +150,25 @@ export function parseCheckpointManifest(json: string): CheckpointManifest {
     if (!/^[0-9a-f]{64}$/.test(f.sha256)) throw new CheckpointFormatError(`Bad digest for '${f.path}'`);
     if (!layerSet.has(f.layer)) throw new CheckpointFormatError(`Missing layer for '${f.path}'`);
   }
+  // In v1 the only standalone blob reference is the emulator archive.
+  // Normalize earlier field names on read so restore and garbage collection
+  // agree about live blobs, without modifying the stored manifest.
+  if (!Object.hasOwn(m, "emulates")) {
+    const refs = Object.entries(m).filter(([, value]) =>
+      value && typeof value === "object" && "sha256" in value && "size" in value,
+    );
+    if (refs.length > 1) throw new CheckpointFormatError("Ambiguous emulator archive refs");
+    const ref = refs[0];
+    if (!ref) return { ...m, emulates: null } as CheckpointManifest;
+    const [key, value] = ref;
+    const archive = value as unknown as CheckpointBlobRef;
+    if (!/^[0-9a-f]{64}$/.test(archive.sha256) || !Number.isSafeInteger(archive.size) || archive.size < 0) {
+      throw new CheckpointFormatError("Invalid emulator archive ref");
+    }
+    const normalized = { ...m, emulates: archive };
+    Reflect.deleteProperty(normalized, key);
+    return normalized as CheckpointManifest;
+  }
   return m as CheckpointManifest;
 }
 
@@ -192,12 +211,12 @@ export function unreferencedLayers(
   const live = new Set<string>();
   for (const m of retained) {
     for (const l of m.layers) live.add(l.sha256);
-    if (m.mockingbird) live.add(m.mockingbird.sha256);
+    if (m.emulates) live.add(m.emulates.sha256);
   }
   const dead = new Set<string>();
   for (const m of candidates) {
     for (const l of m.layers) if (!live.has(l.sha256)) dead.add(l.sha256);
-    if (m.mockingbird && !live.has(m.mockingbird.sha256)) dead.add(m.mockingbird.sha256);
+    if (m.emulates && !live.has(m.emulates.sha256)) dead.add(m.emulates.sha256);
   }
   return [...dead].sort();
 }

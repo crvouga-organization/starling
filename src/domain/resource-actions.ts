@@ -14,7 +14,7 @@ const targetThreadId = threadId.optional();
 
 export const ASSOCIABLE_RESOURCE_TYPES = [
   "github_repo", "github_branch", "github_pr", "github_issue", "github_check", "github_release",
-  "agent_session", "sandbox", "preview", "mockingbird_fleet", "folder", "process", "service",
+  "agent_session", "sandbox", "preview", "emulates_fleet", "folder", "process", "service",
   "custom", "artifact", "url",
 ] as const satisfies readonly ResourceType[];
 

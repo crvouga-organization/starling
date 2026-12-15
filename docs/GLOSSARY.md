@@ -91,7 +91,7 @@ Resources associated with a thread fall into the following canonical categories:
 - **Pull Request**: A GitHub Pull Request (`github_pr`), tracking mergeability, review decision, CI check rollup, auto-merge state, and superseding PR chains.
 - **Issue**: A GitHub Issue (`github_issue`), tracking open/closed state and state reason (`completed`, `not_planned`, `reopened`). Untrusted issue bodies are always wrapped in `<untrusted_input>` envelopes.
 - **Deployment**: A release, deployment status, or workflow check (`github_release` / `github_check`), tracking CI runs, workflow conclusions, and published release tags.
-- **Emulator**: An emulated dependency fleet (`mockingbird_fleet`) exposing stable URLs for services such as Postgres, Redis, AWS S3/SQS/STS, Stripe, or Resend, with reset, virtual clock, fault injection, and archive export/import controls.
+- **Emulator**: An emulated dependency fleet (`emulates_fleet`) exposing stable URLs for services such as Postgres, Redis, AWS S3/SQS/STS, Stripe, or Resend, with reset, virtual clock, fault injection, and archive export/import controls.
 - **File**: A workspace file or captured build/test artifact (`artifact`), addressable on a standalone browser-tab route.
 - **URL**: An external web reference (`url`) attached directly via `@url:https://...` or linked from an external resource.
 - **Preview**: A live HTTP (and WebSocket) preview of an application port running inside a **Sandbox** (`preview`), served on an isolated origin (`<sandboxId>-<port>-preview.starling.codes`) that names the logical sandbox, so the URL stays the same when the sandbox moves between machines. Opened in the Resource Viewer (or a browser tab) with a short-lived signed preview ticket.

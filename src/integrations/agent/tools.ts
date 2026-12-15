@@ -20,7 +20,7 @@ export type AgentToolCategory =
   | "threads"
   | "resources"
   | "github"
-  | "mockingbird"
+  | "emulates"
   | "emulator";
 
 export interface AgentToolContext {
@@ -393,18 +393,18 @@ export const AGENT_TOOL_DEFINITIONS = {
   },
 
   // --- Emulator (Emulates) ---
-  mockingbird_discover: {
-    name: "mockingbird_discover",
-    category: "mockingbird",
+  emulates_discover: {
+    name: "emulates_discover",
+    category: "emulates",
     description:
       "Check which emulator services are running in the current workspace.",
     inputSchema: z.object({
       sandboxId: z.string().min(1).optional(),
     }),
   },
-  mockingbird_fleet_control: {
-    name: "mockingbird_fleet_control",
-    category: "mockingbird",
+  emulates_fleet_control: {
+    name: "emulates_fleet_control",
+    category: "emulates",
     description:
       "Start or stop the local emulator fleet configured in emulates.json. Export or import its snapshot at /workspace/emulator-snapshot.json.",
     inputSchema: z.object({
@@ -435,10 +435,10 @@ export class AgentToolRegistry {
   }
 
   listDefinitionsByCategory(category: AgentToolCategory): readonly AgentToolDefinition[] {
-    const isEmulatorAlias = category === "emulator" || category === "mockingbird";
+    const isEmulatorAlias = category === "emulator" || category === "emulates";
     return this.listDefinitions().filter((def) =>
       isEmulatorAlias
-        ? def.category === "mockingbird" || def.category === "emulator"
+        ? def.category === "emulates" || def.category === "emulator"
         : def.category === category,
     );
   }

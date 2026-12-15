@@ -225,9 +225,12 @@ function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
 }
 
 export function mapResourceRow(row: ResourceRow): ResourceAssociation {
+  // Preserve IDs referenced by messages and saved relationships. Older fleet
+  // rows used a provider-specific type and a matching provider:sandbox:fleet ID.
+  const fleet = /^([a-z]+)_fleet$/.exec(row.type);
   return {
     id: row.id,
-    type: row.type,
+    type: fleet && row.id.startsWith(fleet[1] + ":") ? "emulates_fleet" : row.type,
     displayName: row.display_name,
     subtitle: row.subtitle,
     state: row.state,

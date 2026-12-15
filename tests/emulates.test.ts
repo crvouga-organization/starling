@@ -7,12 +7,18 @@ import { createRuntime as createAwsRuntime } from "emulates/aws";
 import { Database, Snapshot } from "emulates/postgres";
 import { createRuntime as createResendRuntime } from "emulates/resend";
 import { createRuntime as createStripeRuntime } from "emulates/stripe";
-import { discoverProjectEnvironment } from "../src/domain/project-config.ts";
-import { MockingbirdFleetClient } from "../src/integrations/mockingbird/client.ts";
+import { discoverProjectEnvironment, StarlingProjectConfigSchema } from "../src/domain/project-config.ts";
+import { EmulatesFleetClient } from "../src/integrations/emulates/client.ts";
+
+it("preserves an older v1 fleet config path and prefers an explicit Emulates path", () => {
+  const legacy = { version: 1, fleetConfig: "dev/fleet.json" };
+  expect(StarlingProjectConfigSchema.parse(legacy).emulatesConfig).toBe("dev/fleet.json");
+  expect(StarlingProjectConfigSchema.parse({ ...legacy, emulatesConfig: "local.json" }).emulatesConfig).toBe("local.json");
+});
 
 interface FleetHarness {
   readonly fleet: ReturnType<typeof buildFourServiceFleet>;
-  readonly client: MockingbirdFleetClient;
+  readonly client: EmulatesFleetClient;
   readonly routedFetch: typeof fetch;
 }
 
@@ -20,19 +26,19 @@ function buildFourServiceFleet() {
   return createFleet({
     services: {
       stripe: {
-        version: "3.23.1",
+        version: "1.2.1",
         target: "stripe",
         protocol: "http",
         create: () => createStripeRuntime({ seed: 101 }),
       },
       resend: {
-        version: "3.21.1",
+        version: "1.2.1",
         target: "resend",
         protocol: "http",
         create: () => createResendRuntime({ seed: 101 }),
       },
       aws: {
-        version: "0.21.1",
+        version: "1.2.1",
         target: "aws",
         protocol: "http",
         create: () =>
@@ -46,7 +52,7 @@ function buildFourServiceFleet() {
           }),
       },
       postgres: {
-        version: "3.27.1",
+        version: "1.2.1",
         target: "postgres",
         protocol: "postgres",
         create: () =>
@@ -76,7 +82,7 @@ function createFleetHarness(): FleetHarness {
     return fleet.fetch(serviceName, req);
   };
 
-  const client = new MockingbirdFleetClient({
+  const client = new EmulatesFleetClient({
     adminBase: "http://fleet.local/__admin/fleet",
     fetchImpl: routedFetch,
   });
@@ -119,7 +125,7 @@ describe("Starling dependency auto-discovery (discoverProjectEnvironment)", () =
         "RESEND_API_KEY",
         "APP_OPENAI_BASE_URL",
       ],
-      availableMockingbirdServices: [
+      availableEmulatesServices: [
         "postgres",
         "redis",
         "aws",
@@ -131,7 +137,7 @@ describe("Starling dependency auto-discovery (discoverProjectEnvironment)", () =
 
     expect(report.unsupportedDependencies).toHaveLength(0);
 
-    const services = report.detectedServices.map((d) => d.mockingbirdService);
+    const services = report.detectedServices.map((d) => d.emulatesService);
     expect(services).toEqual([
       "postgres",
       "redis",
@@ -141,28 +147,28 @@ describe("Starling dependency auto-discovery (discoverProjectEnvironment)", () =
       "openai",
     ]);
 
-    expect(report.generatedMockingbirdConfig.control.port).toBe(9000);
-    expect(report.generatedMockingbirdConfig.services.postgres).toEqual({
+    expect(report.generatedEmulatesConfig.control.port).toBe(9000);
+    expect(report.generatedEmulatesConfig.services.postgres).toEqual({
       port: 9001,
       protocol: "postgres",
       database: "app",
     });
-    expect(report.generatedMockingbirdConfig.services.redis).toEqual({
+    expect(report.generatedEmulatesConfig.services.redis).toEqual({
       port: 9002,
       protocol: "redis",
     });
-    expect(report.generatedMockingbirdConfig.services.aws?.port).toBe(9003);
-    expect(report.generatedMockingbirdConfig.services.stripe?.port).toBe(9004);
-    expect(report.generatedMockingbirdConfig.services.resend?.port).toBe(9005);
-    expect(report.generatedMockingbirdConfig.services.openai?.port).toBe(9006);
+    expect(report.generatedEmulatesConfig.services.aws?.port).toBe(9003);
+    expect(report.generatedEmulatesConfig.services.stripe?.port).toBe(9004);
+    expect(report.generatedEmulatesConfig.services.resend?.port).toBe(9005);
+    expect(report.generatedEmulatesConfig.services.openai?.port).toBe(9006);
 
     // Application-side OpenAI emulation stays strictly separate from Starling's agent inference credentials.
     const openaiDep = report.detectedServices.find(
-      (d) => d.mockingbirdService === "openai",
+      (d) => d.emulatesService === "openai",
     );
     expect(openaiDep?.envMapping).toEqual({
       APP_OPENAI_BASE_URL: "{{services.openai.url}}/v1",
-      APP_OPENAI_API_KEY: "sk-app-emulated-mockingbird",
+      APP_OPENAI_API_KEY: "sk-app-emulated-emulates",
     });
 
     expect(report.generatedStarlingConfig.buildCommand).toBe("npm run build");
@@ -189,10 +195,10 @@ describe("Starling dependency auto-discovery (discoverProjectEnvironment)", () =
       envExampleKeys: ["DATABASE_URL", "MONGODB_URI", "KAFKA_BROKERS"],
     });
 
-    expect(report.detectedServices.map((d) => d.mockingbirdService)).toEqual([
+    expect(report.detectedServices.map((d) => d.emulatesService)).toEqual([
       "postgres",
     ]);
-    expect(Object.keys(report.generatedMockingbirdConfig.services)).toEqual([
+    expect(Object.keys(report.generatedEmulatesConfig.services)).toEqual([
       "postgres",
     ]);
 
@@ -206,20 +212,20 @@ describe("Starling dependency auto-discovery (discoverProjectEnvironment)", () =
 
     expect(mongo).toBeDefined();
     expect(mongo?.supported).toBe(false);
-    expect(mongo?.mockingbirdService).toBeNull();
+    expect(mongo?.emulatesService).toBeNull();
     expect(mongo?.envMapping).toEqual({});
     expect(mongo?.compatibilityError).toMatch(/MongoDB/i);
     expect(mongo?.compatibilityError).toMatch(/Do not fall back to production/i);
 
     expect(kafka).toBeDefined();
     expect(kafka?.supported).toBe(false);
-    expect(kafka?.mockingbirdService).toBeNull();
+    expect(kafka?.emulatesService).toBeNull();
     expect(kafka?.envMapping).toEqual({});
     expect(kafka?.compatibilityError).toMatch(/Kafka/i);
     expect(kafka?.compatibilityError).toMatch(/production/i);
   });
 
-  it("refuses production fallback when a known service emulator is absent from availableMockingbirdServices", () => {
+  it("refuses production fallback when a known service emulator is absent from availableEmulatesServices", () => {
     const report = discoverProjectEnvironment({
       packageJson: {
         dependencies: {
@@ -227,22 +233,22 @@ describe("Starling dependency auto-discovery (discoverProjectEnvironment)", () =
           twilio: "^5.4.0",
         },
       },
-      availableMockingbirdServices: ["stripe"],
+      availableEmulatesServices: ["stripe"],
     });
 
-    expect(report.detectedServices.map((d) => d.mockingbirdService)).toEqual([
+    expect(report.detectedServices.map((d) => d.emulatesService)).toEqual([
       "stripe",
     ]);
     expect(report.unsupportedDependencies).toHaveLength(1);
     expect(report.unsupportedDependencies[0]).toMatchObject({
       dependencyName: "twilio",
-      mockingbirdService: "twilio",
+      emulatesService: "twilio",
       supported: false,
     });
     expect(report.unsupportedDependencies[0]?.compatibilityError).toContain(
       "emulates/twilio",
     );
-    expect(report.generatedMockingbirdConfig.services.twilio).toBeUndefined();
+    expect(report.generatedEmulatesConfig.services.twilio).toBeUndefined();
   });
 });
 
@@ -302,7 +308,7 @@ describe("Emulates real in-process fleet lifecycle (Stripe + Resend + AWS S3 + P
     expect(manifestPayload.manifest.services.resend?.protocol).toBe("http");
     expect(manifestPayload.manifest.services.aws?.protocol).toBe("http");
 
-    // Starling's MockingbirdFleetClient status + waitUntilIdle
+    // Starling's EmulatesFleetClient status + waitUntilIdle
     const status = await client.status();
     expect(status.ready).toBe(true);
     expect(status.services.map((s) => s.name).sort()).toEqual([
@@ -569,7 +575,7 @@ describe("Emulates real in-process fleet lifecycle (Stripe + Resend + AWS S3 + P
   it("supports fault injection, one-shot vendor presets, and measurable latency injection", async () => {
     const { fleet, client } = setupHarness();
 
-    // 1. Custom HTTP 503 fault via MockingbirdFleetClient.injectFault
+    // 1. Custom HTTP 503 fault via EmulatesFleetClient.injectFault
     await client.injectFault("http://stripe.local", {
       path: "/v1/customers",
       status: 503,
@@ -662,7 +668,7 @@ describe("Emulates real in-process fleet lifecycle (Stripe + Resend + AWS S3 + P
     expect(retryOk.status).toBe(200);
     await retryOk.text();
 
-    // 3. Latency injection via MockingbirdFleetClient.setLatency (real wall delay + journal check)
+    // 3. Latency injection via EmulatesFleetClient.setLatency (real wall delay + journal check)
     await client.setLatency("http://stripe.local", 40);
 
     const startMs = performance.now();

@@ -99,7 +99,7 @@ export interface RestoreReport {
   readonly filesRestored: number;
   readonly bytesRestored: number;
   readonly processesRestarted: number;
-  readonly mockingbirdRestored: boolean;
+  readonly emulatesRestored: boolean;
   /** Dependency directories are reconstructible; the install step must run when this is true. */
   readonly needsDependencyInstall: boolean;
   /** Exact R2 object read count performed during restore, for metering. */

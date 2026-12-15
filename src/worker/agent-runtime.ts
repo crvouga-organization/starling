@@ -508,7 +508,7 @@ export function createThreadToolRegistry(d: AgentRuntimeDeps): AgentToolRegistry
       return { deployments, releases };
     },
 
-    mockingbird_fleet_control: ({ operation }) => withSandbox(async (port) => {
+    emulates_fleet_control: ({ operation }) => withSandbox(async (port) => {
       const snapshot = "/workspace/emulator-snapshot.json";
       const args = operation === "export_archive" ? ["export", "--out=" + snapshot]
         : operation === "import_archive" ? ["import", "--in=" + snapshot] : [operation];
@@ -534,7 +534,7 @@ export function createThreadToolRegistry(d: AgentRuntimeDeps): AgentToolRegistry
       }
       return result;
     }),
-    mockingbird_discover: () =>
+    emulates_discover: () =>
       withSandbox((p) => p.exec(["node", SUPERVISOR, "emulates", "status"], { cwd: "/workspace", timeoutMs: 30_000 }), {
         mutates: false,
       }),
