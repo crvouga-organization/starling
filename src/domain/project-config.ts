@@ -6,7 +6,7 @@ import type { IntentShortcutId } from "./intents.ts";
  *
  * Architectural principle:
  * - Repositories own their configuration via ecosystem conventions (`package.json`,
- *   `mockingbird.json`, `.github/workflows/`, `wrangler.jsonc`, `.env.example`).
+ *   `emulates.json`, `.github/workflows/`, `wrangler.jsonc`, `.env.example`).
  * - Starling discovers capabilities from repositories rather than duplicating them
  *   in a proprietary database.
  * - Missing capabilities surface agent-native intent actions (`Add Script`, `Add Service`,
@@ -29,7 +29,7 @@ export const StarlingProjectConfigSchema = z.object({
   installCommand: z.string().min(1).default("npm ci"),
   buildCommand: z.string().min(1).optional(),
   testCommand: z.string().min(1).optional(),
-  mockingbirdConfig: z.string().default("mockingbird.json"),
+  mockingbirdConfig: z.string().default("emulates.json"),
   cacheKeyFiles: z
     .array(z.string())
     .default(["package-lock.json", "pnpm-lock.yaml", "bun.lock"]),
@@ -169,7 +169,7 @@ const DEPENDENCY_RULES: readonly DependencyRule[] = [
     protocol: "http",
     envMapping: {},
     unsupportedReason:
-      "MongoDB has no verified Mockingbird emulator package installed. Do not fall back to production MongoDB; configure an explicit emulated adapter or compatible PostgreSQL/SQLite service.",
+      "MongoDB has no verified Emulates emulator package installed. Do not fall back to production MongoDB; configure an explicit emulated adapter or compatible PostgreSQL/SQLite service.",
   },
   {
     packages: ["kafkajs", "@confluentinc/kafka-javascript"],
@@ -178,14 +178,14 @@ const DEPENDENCY_RULES: readonly DependencyRule[] = [
     protocol: "http",
     envMapping: {},
     unsupportedReason:
-      "Apache Kafka is not supported by the installed Mockingbird fleet. Refusing to fall back to production brokers.",
+      "Apache Kafka is not supported by the installed Emulates fleet. Refusing to fall back to production brokers.",
   },
 ];
 
 /**
  * Pure repository capability & dependency discovery.
  * Reads standard ecosystem conventions (`package.json`, `.env.example`, `.github/workflows/`,
- * `mockingbird.json`, `wrangler.jsonc`) without relying on proprietary platform state.
+ * `emulates.json`, `wrangler.jsonc`) without relying on proprietary platform state.
  */
 export function discoverProjectEnvironment(params: {
   packageJson?: {
@@ -244,7 +244,7 @@ export function discoverProjectEnvironment(params: {
         protocol: rule.protocol,
         envMapping: {},
         supported: false,
-        compatibilityError: `Mockingbird emulator '@crvouga/mockingbird-service-${rule.service}' is not installed in the sandbox fleet. Install it or add it to mockingbird.json instead of falling back to production.`,
+        compatibilityError: `Emulates emulator 'emulates/${rule.service}' is not installed in the sandbox fleet. Install it or add it to emulates.json instead of falling back to production.`,
       });
       continue;
     }
@@ -346,7 +346,7 @@ export function discoverProjectEnvironment(params: {
     installCommand: "npm ci",
     buildCommand: rawScripts.build ? "npm run build" : undefined,
     testCommand: rawScripts.test ? "npm test" : undefined,
-    mockingbirdConfig: "mockingbird.json",
+    mockingbirdConfig: "emulates.json",
     processes,
   });
 

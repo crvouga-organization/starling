@@ -15,7 +15,7 @@ FROM node:24-trixie-slim
 # Keep `starling.runtime-contract` equal to RUNTIME_CONTRACT_VERSION in src/domain/compute.ts.
 LABEL org.opencontainers.image.title="starling-sandbox" \
       org.opencontainers.image.version="1.0.4" \
-      org.opencontainers.image.description="Starling cloud IDE disposable sandbox with Cloudflare Sandbox shim and Mockingbird fleet emulators" \
+      org.opencontainers.image.description="Starling cloud IDE disposable sandbox with Cloudflare Sandbox shim and Emulates fleet emulators" \
       starling.runtime-contract="1.0.0"
 
 # Cloudflare Sandbox 1.0 runtime shim
@@ -59,23 +59,18 @@ RUN git config --system user.name "Starling" \
 # Package manager tooling
 RUN npm install -g --no-audit --no-fund pnpm
 
-# Pre-installed Mockingbird fleet + verified service emulators in a dedicated root
-# so `mockingbird-fleet serve --project-root /opt/starling/mockingbird` can resolve
+# Pre-installed Emulates fleet + verified service emulators in a dedicated root
+# so `emulates serve --project-root /opt/starling/emulates` can resolve
 # emulators even when a target repository does not list them in its own node_modules.
-RUN mkdir -p /opt/starling/mockingbird && \
-    printf '{"name":"starling-mockingbird-runtime","private":true,"type":"module"}\n' > /opt/starling/mockingbird/package.json && \
-    npm install --prefix /opt/starling/mockingbird --no-audit --no-fund \
-      @crvouga/mockingbird-fleet@0.20.2 \
-      @crvouga/mockingbird-service-postgres@3.27.1 \
-      @crvouga/mockingbird-service-redis@2.23.1 \
-      @crvouga/mockingbird-service-aws@0.21.1 \
-      @crvouga/mockingbird-service-stripe@3.23.1 \
-      @crvouga/mockingbird-service-resend@3.21.1 && \
-    ln -sf /opt/starling/mockingbird/node_modules/.bin/mockingbird-fleet /usr/local/bin/mockingbird-fleet && \
+RUN mkdir -p /opt/starling/emulates && \
+    printf '{"name":"starling-emulates-runtime","private":true,"type":"module"}\n' > /opt/starling/emulates/package.json && \
+    npm install --prefix /opt/starling/emulates --no-audit --no-fund \
+      emulates@1.2.1 && \
+    ln -sf /opt/starling/emulates/node_modules/.bin/emulates /usr/local/bin/emulates && \
     npm cache clean --force
 
 # Lightweight ESM supervisor invoked through the backend-agnostic execution port (processes,
-# Mockingbird, durable-state index for checkpoints).
+# Emulates, durable-state index for checkpoints).
 COPY container/sandbox-supervisor.mjs /usr/local/bin/sandbox-supervisor.mjs
 # Run inside a sandbox to check that GitHub egress is intercepted and credentialed:
 #   node /usr/local/share/starling/probe-github-egress.ts
@@ -85,7 +80,7 @@ RUN chmod 0755 /usr/local/bin/sandbox-supervisor.mjs && \
     chmod 0700 /var/run/starling
 
 ENV STARLING_SANDBOX_IMAGE_VERSION="1.0.4" \
-    STARLING_MOCKINGBIRD_ROOT="/opt/starling/mockingbird" \
+    STARLING_EMULATES_ROOT="/opt/starling/emulates" \
     STARLING_STATE_DIR="/var/run/starling" \
     NO_UPDATE_NOTIFIER="1" \
     npm_config_update_notifier="false" \

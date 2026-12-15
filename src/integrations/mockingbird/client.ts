@@ -1,6 +1,6 @@
 /**
- * Official Mockingbird fleet & service admin HTTP client.
- * Integrates Mockingbird's capability discovery contract (v1), namespace management,
+ * Official Emulates fleet & service admin HTTP client.
+ * Integrates the Emulates capability discovery contract (v1), namespace management,
  * state inspection, snapshots, portable archives, virtual clock, faults, latency,
  * request journals, and notifications — never hardcoding service capabilities.
  */
@@ -87,7 +87,7 @@ export class MockingbirdFleetClient {
   #headers(extra?: Record<string, string>): Headers {
     const headers = new Headers(extra);
     if (this.#adminKey) {
-      headers.set("x-mockingbird-admin-key", this.#adminKey);
+      headers.set("x-emulates-admin-key", this.#adminKey);
     }
     return headers;
   }
@@ -101,13 +101,13 @@ export class MockingbirdFleetClient {
     });
     if (!res.ok) {
       const body = await res.text().catch(() => "");
-      throw new Error(`Mockingbird control call ${url} failed (${res.status}): ${body}`);
+      throw new Error(`Emulates control call ${url} failed (${res.status}): ${body}`);
     }
     return (await res.json()) as T;
   }
 
   /**
-   * Discover fleet capability contract & running services dynamically from Mockingbird.
+   * Discover fleet capability contract & running services dynamically from Emulates.
    */
   async discover(): Promise<MockingbirdFleetDiscovery> {
     const raw = await this.#requestJson<Record<string, unknown>>(this.#adminBase);

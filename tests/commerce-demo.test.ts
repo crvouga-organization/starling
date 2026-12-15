@@ -5,8 +5,8 @@ import {
   seedCommerceFleet,
 } from "../examples/commerce-demo/src/app.ts";
 
-describe("Lark Goods representative example app (Postgres + S3 + Stripe + Resend via Mockingbird)", () => {
-  it("runs a full 4-service checkout and round-trips state across Mockingbird archive export/import", async () => {
+describe("Lark Goods representative example app (Postgres + S3 + Stripe + Resend via Emulates)", () => {
+  it("runs a full 4-service checkout and round-trips state across Emulates archive export/import", async () => {
     const fleet = createCommerceFleet();
     try {
       await seedCommerceFleet(fleet);
@@ -44,18 +44,18 @@ describe("Lark Goods representative example app (Postgres + S3 + Stripe + Resend
       expect(order.stripePaymentIntentId).toMatch(/^pi_/);
       expect(order.receiptS3Key).toBe(`receipts/${order.id}.json`);
 
-      // 3. Verify receipt exists in Mockingbird S3
+      // 3. Verify receipt exists in Emulates S3
       const receiptRes = await app.request(`http://lark.test/api/receipts/${order.id}`);
       expect(receiptRes.status).toBe(200);
       const receipt = (await receiptRes.json()) as { orderId: string; amountCents: number };
       expect(receipt.orderId).toBe(order.id);
       expect(receipt.amountCents).toBe(29600);
 
-      // 4. Verify confirmation email captured in Mockingbird Notifications harness
+      // 4. Verify confirmation email captured in Emulates Notifications harness
       const captured = await notifications.list();
       expect(captured.some((n: any) => n.to === "ada@larkgoods.example")).toBe(true);
 
-      // 5. Export portable Mockingbird archive, reset fleet, re-import archive, and verify Postgres + S3 survived!
+      // 5. Export portable Emulates archive, reset fleet, re-import archive, and verify Postgres + S3 survived!
       const archive = await fleet.export();
       await fleet.control(
         new Request("http://fleet.test/__admin/fleet/namespaces/default/reset", {

@@ -183,22 +183,22 @@ export function createExecutionPort(raw: RawExecutionPort, opts: ExecutionPortOp
     return cwd.startsWith(`${workspaceDir}/`) ? `${CHECKPOINT_WORKSPACE_DIR}${cwd.slice(workspaceDir.length)}` : null;
   }
 
-  /** Exports the Mockingbird archive when a fleet is running; otherwise carries the parent's forward. */
+  /** Exports the Emulates archive when a fleet is running; otherwise carries the parent's forward. */
   async function captureMockingbird(
     ctx: ExportContext,
   ): Promise<{ ref: CheckpointBlobRef | null; bytes: Uint8Array | null }> {
     const carried = { ref: ctx.parent?.manifest.mockingbird ?? null, bytes: null };
     let status: Record<string, unknown>;
     try {
-      status = await supervisor(["mockingbird", "status"]);
+      status = await supervisor(["emulates", "status"]);
     } catch {
       return carried;
     }
     if (status.running !== true) return carried;
-    const archivePath = `${transferDir}/mockingbird.json`;
+    const archivePath = `${transferDir}/emulates.json`;
     try {
-      await supervisor(["mockingbird", "wait-idle"], 60_000);
-      await supervisor(["mockingbird", "export", `--out=${archivePath}`], 60_000);
+      await supervisor(["emulates", "wait-idle"], 60_000);
+      await supervisor(["emulates", "export", `--out=${archivePath}`], 60_000);
       const bytes = await raw.readFile(archivePath);
       return { ref: { sha256: await sha256Hex(bytes), size: bytes.byteLength }, bytes };
     } catch {
@@ -320,16 +320,16 @@ export function createExecutionPort(raw: RawExecutionPort, opts: ExecutionPortOp
   }
 
   async function restoreMockingbird(bytes: Uint8Array): Promise<boolean> {
-    const archivePath = `${transferDir}/mockingbird.json`;
+    const archivePath = `${transferDir}/emulates.json`;
     try {
       await raw.writeFile(archivePath, bytes);
-      if ((await supervisor(["mockingbird", "status"])).running !== true) {
-        await supervisor(["mockingbird", "start"], 60_000);
+      if ((await supervisor(["emulates", "status"])).running !== true) {
+        await supervisor(["emulates", "start"], 60_000);
       }
-      await supervisor(["mockingbird", "import", `--in=${archivePath}`], 60_000);
+      await supervisor(["emulates", "import", `--in=${archivePath}`], 60_000);
       return true;
     } catch {
-      return false; // e.g. the restored workspace has no mockingbird.json: files still restore.
+      return false; // e.g. the restored workspace has no fleet config: files still restore.
     } finally {
       await clean(archivePath);
     }
@@ -506,7 +506,7 @@ function validateManifest(json: string): CheckpointManifest {
     layerShas.add(layer.sha256);
   }
   if (manifest.mockingbird && !SHA256_HEX.test(manifest.mockingbird.sha256)) {
-    throw new CheckpointFormatError("Checkpoint Mockingbird reference is malformed");
+    throw new CheckpointFormatError("Checkpoint Emulates reference is malformed");
   }
   const paths = new Set(manifest.files.map((f) => f.path));
   if (paths.size !== manifest.files.length) throw new CheckpointFormatError("Checkpoint lists a path twice");

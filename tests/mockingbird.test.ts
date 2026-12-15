@@ -2,11 +2,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   createFleet,
   postgresParticipant,
-} from "@crvouga/mockingbird-fleet/in-process";
-import { createRuntime as createAwsRuntime } from "@crvouga/mockingbird-service-aws";
-import { Database, Snapshot } from "@crvouga/mockingbird-service-postgres";
-import { createRuntime as createResendRuntime } from "@crvouga/mockingbird-service-resend";
-import { createRuntime as createStripeRuntime } from "@crvouga/mockingbird-service-stripe";
+} from "emulates/fleet/in-process";
+import { createRuntime as createAwsRuntime } from "emulates/aws";
+import { Database, Snapshot } from "emulates/postgres";
+import { createRuntime as createResendRuntime } from "emulates/resend";
+import { createRuntime as createStripeRuntime } from "emulates/stripe";
 import { discoverProjectEnvironment } from "../src/domain/project-config.ts";
 import { MockingbirdFleetClient } from "../src/integrations/mockingbird/client.ts";
 
@@ -240,13 +240,13 @@ describe("Starling dependency auto-discovery (discoverProjectEnvironment)", () =
       supported: false,
     });
     expect(report.unsupportedDependencies[0]?.compatibilityError).toContain(
-      "@crvouga/mockingbird-service-twilio",
+      "emulates/twilio",
     );
     expect(report.generatedMockingbirdConfig.services.twilio).toBeUndefined();
   });
 });
 
-describe("Mockingbird real in-process fleet lifecycle (Stripe + Resend + AWS S3 + Postgres)", () => {
+describe("Emulates real in-process fleet lifecycle (Stripe + Resend + AWS S3 + Postgres)", () => {
   const activeHarnesses: FleetHarness[] = [];
 
   afterEach(async () => {
@@ -356,7 +356,7 @@ describe("Mockingbird real in-process fleet lifecycle (Stripe + Resend + AWS S3 
           headers: {
             authorization: "Bearer sk_test_isolation",
             "content-type": "application/x-www-form-urlencoded",
-            "x-mockingbird-namespace": "tenant-alpha",
+            "x-emulates-namespace": "tenant-alpha",
           },
           body: "email=alpha@starling.test&name=Alpha+User",
         }),
@@ -371,7 +371,7 @@ describe("Mockingbird real in-process fleet lifecycle (Stripe + Resend + AWS S3 
           headers: {
             authorization: "Bearer re_test_isolation",
             "content-type": "application/json",
-            "x-mockingbird-namespace": "tenant-alpha",
+            "x-emulates-namespace": "tenant-alpha",
           },
           body: JSON.stringify({
             from: "Starling <noreply@starling.test>",
@@ -391,7 +391,7 @@ describe("Mockingbird real in-process fleet lifecycle (Stripe + Resend + AWS S3 
           method: "PUT",
           headers: {
             "content-type": "application/json",
-            "x-mockingbird-namespace": "tenant-alpha",
+            "x-emulates-namespace": "tenant-alpha",
           },
           body: JSON.stringify({ tenant: "alpha", totalCents: 4900 }),
         },
@@ -417,7 +417,7 @@ describe("Mockingbird real in-process fleet lifecycle (Stripe + Resend + AWS S3 
         new Request(`http://stripe.local/v1/customers/${alphaCustomer.id}`, {
           headers: {
             authorization: "Bearer sk_test_isolation",
-            "x-mockingbird-namespace": "tenant-alpha",
+            "x-emulates-namespace": "tenant-alpha",
           },
         }),
       ),
@@ -430,7 +430,7 @@ describe("Mockingbird real in-process fleet lifecycle (Stripe + Resend + AWS S3 
         new Request(`http://resend.local/emails/${alphaEmail.id}`, {
           headers: {
             authorization: "Bearer re_test_isolation",
-            "x-mockingbird-namespace": "tenant-alpha",
+            "x-emulates-namespace": "tenant-alpha",
           },
         }),
       ),
@@ -443,7 +443,7 @@ describe("Mockingbird real in-process fleet lifecycle (Stripe + Resend + AWS S3 
       new Request(`http://stripe.local/v1/customers/${alphaCustomer.id}`, {
         headers: {
           authorization: "Bearer sk_test_isolation",
-          "x-mockingbird-namespace": "tenant-beta",
+          "x-emulates-namespace": "tenant-beta",
         },
       }),
     );
@@ -455,7 +455,7 @@ describe("Mockingbird real in-process fleet lifecycle (Stripe + Resend + AWS S3 
       new Request(`http://resend.local/emails/${alphaEmail.id}`, {
         headers: {
           authorization: "Bearer re_test_isolation",
-          "x-mockingbird-namespace": "tenant-beta",
+          "x-emulates-namespace": "tenant-beta",
         },
       }),
     );
@@ -466,7 +466,7 @@ describe("Mockingbird real in-process fleet lifecycle (Stripe + Resend + AWS S3 
       await fleet.fetch(
         "resend",
         new Request("http://resend.local/__admin/outbox", {
-          headers: { "x-mockingbird-namespace": "tenant-beta" },
+          headers: { "x-emulates-namespace": "tenant-beta" },
         }),
       ),
     );
@@ -475,7 +475,7 @@ describe("Mockingbird real in-process fleet lifecycle (Stripe + Resend + AWS S3 
     const betaObjRes = await fleet.fetch(
       "aws",
       new Request("http://aws.local/starling-artifacts/alpha/invoice.json", {
-        headers: { "x-mockingbird-namespace": "tenant-beta" },
+        headers: { "x-emulates-namespace": "tenant-beta" },
       }),
     );
     expect(betaObjRes.status).toBe(404);
@@ -811,7 +811,7 @@ describe("Mockingbird real in-process fleet lifecycle (Stripe + Resend + AWS S3 
       expect(rows).toEqual([{ id: 1001 }]);
     });
 
-    // 2. Portable archive export (mockingbird.fleet/v1 with SHA-256)
+    // 2. Portable archive export (emulates.fleet/v1 with SHA-256)
     const exportedArchive = (await client.exportArchive({
       namespace: "default",
     })) as {
@@ -826,7 +826,7 @@ describe("Mockingbird real in-process fleet lifecycle (Stripe + Resend + AWS S3 
       >;
     };
 
-    expect(exportedArchive.format).toBe("mockingbird.fleet/v1");
+    expect(exportedArchive.format).toBe("emulates.fleet/v1");
     expect(exportedArchive.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(
       Object.keys(exportedArchive.namespaces.default!.services).sort(),
@@ -919,7 +919,7 @@ describe("Mockingbird real in-process fleet lifecycle (Stripe + Resend + AWS S3 
       total: number;
       changes: Array<{ service: string; path: string; kind: string }>;
     }>(diffRes);
-    expect(diff.format).toBe("mockingbird.fleet-diff/v1");
+    expect(diff.format).toBe("emulates.fleet-diff/v1");
     expect(
       diff.changes.filter((change) => change.service !== "postgres"),
     ).toEqual([]);
