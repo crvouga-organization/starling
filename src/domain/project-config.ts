@@ -23,18 +23,28 @@ export const ProcessSpecSchema = z.object({
   env: z.record(z.string(), z.string()).default({}),
 });
 
-export const StarlingProjectConfigSchema = z.object({
+const projectConfig = z.object({
   version: z.literal(1).default(1),
   packageManager: z.enum(["npm", "pnpm", "bun", "yarn"]).default("npm"),
   installCommand: z.string().min(1).default("npm ci"),
   buildCommand: z.string().min(1).optional(),
   testCommand: z.string().min(1).optional(),
-  mockingbirdConfig: z.string().default("emulates.json"),
+  emulatesConfig: z.string().default("emulates.json"),
   cacheKeyFiles: z
     .array(z.string())
     .default(["package-lock.json", "pnpm-lock.yaml", "bun.lock"]),
   processes: z.array(ProcessSpecSchema).default([]),
 });
+
+// The v1 project schema has one config-file pointer. Preserve a custom path
+// from an earlier field name only when its role is unambiguous.
+export const StarlingProjectConfigSchema = z.preprocess((input) => {
+  if (!input || typeof input !== "object" || Array.isArray(input) || "emulatesConfig" in input) return input;
+  const configs = Object.entries(input).filter(([key, value]) =>
+    key.endsWith("Config") && typeof value === "string" && value.endsWith(".json"),
+  );
+  return configs.length === 1 ? { ...input, emulatesConfig: configs[0]?.[1] } : input;
+}, projectConfig);
 
 export type ProcessSpec = z.infer<typeof ProcessSpecSchema>;
 export type StarlingProjectConfig = z.infer<typeof StarlingProjectConfigSchema>;
@@ -47,7 +57,7 @@ export interface DiscoveredScript {
 
 export interface DiscoveredDependency {
   readonly dependencyName: string;
-  readonly mockingbirdService: string | null;
+  readonly emulatesService: string | null;
   readonly protocol: "http" | "postgres" | "redis";
   readonly envMapping: Record<string, string>;
   readonly supported: boolean;
@@ -67,7 +77,7 @@ export interface DependencyDiscoveryReport {
   readonly detectedServices: readonly DiscoveredDependency[];
   readonly unsupportedDependencies: readonly DiscoveredDependency[];
   readonly missingCapabilities: readonly MissingCapabilityPrompt[];
-  readonly generatedMockingbirdConfig: {
+  readonly generatedEmulatesConfig: {
     readonly control: { readonly port: number };
     readonly services: Record<
       string,
@@ -120,7 +130,7 @@ const DEPENDENCY_RULES: readonly DependencyRule[] = [
     protocol: "http",
     envMapping: {
       STRIPE_API_BASE: "{{services.stripe.url}}",
-      STRIPE_SECRET_KEY: "sk_test_mockingbird",
+      STRIPE_SECRET_KEY: "sk_test_emulates",
     },
   },
   {
@@ -130,7 +140,7 @@ const DEPENDENCY_RULES: readonly DependencyRule[] = [
     protocol: "http",
     envMapping: {
       RESEND_BASE_URL: "{{services.resend.url}}",
-      RESEND_API_KEY: "re_test_mockingbird",
+      RESEND_API_KEY: "re_test_emulates",
     },
   },
   {
@@ -141,7 +151,7 @@ const DEPENDENCY_RULES: readonly DependencyRule[] = [
     envMapping: {
       TWILIO_API_BASE: "{{services.twilio.url}}",
       TWILIO_ACCOUNT_SID: "AC00000000000000000000000000000000",
-      TWILIO_AUTH_TOKEN: "mockingbird_twilio_token",
+      TWILIO_AUTH_TOKEN: "emulates_twilio_token",
     },
   },
   {
@@ -159,7 +169,7 @@ const DEPENDENCY_RULES: readonly DependencyRule[] = [
     protocol: "http",
     envMapping: {
       APP_OPENAI_BASE_URL: "{{services.openai.url}}/v1",
-      APP_OPENAI_API_KEY: "sk-app-emulated-mockingbird",
+      APP_OPENAI_API_KEY: "sk-app-emulated-emulates",
     },
   },
   {
@@ -195,9 +205,9 @@ export function discoverProjectEnvironment(params: {
     devDependencies?: Record<string, string>;
   };
   envExampleKeys?: readonly string[];
-  availableMockingbirdServices?: readonly string[];
+  availableEmulatesServices?: readonly string[];
   workflowFiles?: readonly string[];
-  hasMockingbirdConfig?: boolean;
+  hasEmulatesConfig?: boolean;
   hasDeploymentConfig?: boolean;
   hasRunningPreview?: boolean;
 }): DependencyDiscoveryReport {
@@ -207,8 +217,8 @@ export function discoverProjectEnvironment(params: {
     ...Object.keys(pkg.devDependencies ?? {}),
   ]);
   const envKeys = new Set<string>(params.envExampleKeys ?? []);
-  const available = params.availableMockingbirdServices
-    ? new Set(params.availableMockingbirdServices)
+  const available = params.availableEmulatesServices
+    ? new Set(params.availableEmulatesServices)
     : null;
 
   const detectedServices: DiscoveredDependency[] = [];
@@ -228,7 +238,7 @@ export function discoverProjectEnvironment(params: {
     if (rule.service === null) {
       unsupportedDependencies.push({
         dependencyName: depLabel,
-        mockingbirdService: null,
+        emulatesService: null,
         protocol: rule.protocol,
         envMapping: {},
         supported: false,
@@ -240,7 +250,7 @@ export function discoverProjectEnvironment(params: {
     if (available !== null && !available.has(rule.service)) {
       unsupportedDependencies.push({
         dependencyName: depLabel,
-        mockingbirdService: rule.service,
+        emulatesService: rule.service,
         protocol: rule.protocol,
         envMapping: {},
         supported: false,
@@ -251,7 +261,7 @@ export function discoverProjectEnvironment(params: {
 
     detectedServices.push({
       dependencyName: depLabel,
-      mockingbirdService: rule.service,
+      emulatesService: rule.service,
       protocol: rule.protocol,
       envMapping: rule.envMapping,
       supported: true,
@@ -311,7 +321,7 @@ export function discoverProjectEnvironment(params: {
       intentId: "add_script",
     });
   }
-  if (!params.hasMockingbirdConfig && detectedServices.length === 0) {
+  if (!params.hasEmulatesConfig && detectedServices.length === 0) {
     missingCapabilities.push({
       capability: "services",
       label: "Add Service",
@@ -346,7 +356,7 @@ export function discoverProjectEnvironment(params: {
     installCommand: "npm ci",
     buildCommand: rawScripts.build ? "npm run build" : undefined,
     testCommand: rawScripts.test ? "npm test" : undefined,
-    mockingbirdConfig: "emulates.json",
+    emulatesConfig: "emulates.json",
     processes,
   });
 
@@ -357,7 +367,7 @@ export function discoverProjectEnvironment(params: {
     detectedServices,
     unsupportedDependencies,
     missingCapabilities,
-    generatedMockingbirdConfig: {
+    generatedEmulatesConfig: {
       control: { port: 9000 },
       services: fleetServices,
     },

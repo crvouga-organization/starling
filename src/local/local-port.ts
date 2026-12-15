@@ -9,7 +9,7 @@ import { ComputeUnavailableError, type ExecOptions, type ExecResult, type Execut
 
 export const SUPERVISOR_PATH = join(import.meta.dirname, "../../container/sandbox-supervisor.mjs");
 
-export interface FakeMockingbird {
+export interface FakeEmulates {
   running: boolean;
   /** The archive the (simulated) fleet currently holds. */
   archive: string | null;
@@ -24,7 +24,7 @@ export class LocalDirRawPort implements RawExecutionPort {
   readonly root = mkdtempSync(join(tmpdir(), "starling-local-port-"));
   readonly workspaceDir = join(this.root, "workspace");
   readonly stateDir = join(this.root, "state");
-  readonly mockingbird: FakeMockingbird = { running: false, archive: null };
+  readonly emulates: FakeEmulates = { running: false, archive: null };
   readonly execLog: string[][] = [];
   /** Fault injection: the environment was destroyed out from under its holder (container exit, machine wiped). */
   gone = false;
@@ -126,7 +126,7 @@ export class LocalDirRawPort implements RawExecutionPort {
   async exec(argv: readonly string[], options: ExecOptions = {}): Promise<ExecResult> {
     this.#guard();
     this.execLog.push([...argv]);
-    const simulated = this.#simulateMockingbird(argv);
+    const simulated = this.#simulateEmulates(argv);
     if (simulated) return simulated;
     return new Promise((resolve, reject) => {
       // Canonical sandbox paths passed as whole arguments (`mkdir -p /workspace/x`) live in this environment's directories.
@@ -160,7 +160,7 @@ export class LocalDirRawPort implements RawExecutionPort {
     return { STARLING_WORKSPACE_DIR: this.workspaceDir, STARLING_STATE_DIR: this.stateDir };
   }
 
-  #simulateMockingbird(argv: readonly string[]): ExecResult | null {
+  #simulateEmulates(argv: readonly string[]): ExecResult | null {
     if (argv[0] !== "node" || (argv[1] !== SUPERVISOR_PATH && argv[1] !== "/usr/local/bin/sandbox-supervisor.mjs") || argv[2] !== "emulates") return null;
     const flag = (name: string) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
     const ok = (body: unknown): ExecResult => ({
@@ -171,20 +171,20 @@ export class LocalDirRawPort implements RawExecutionPort {
     });
     switch (argv[3]) {
       case "status":
-        return ok({ running: this.mockingbird.running, ready: this.mockingbird.running });
+        return ok({ running: this.emulates.running, ready: this.emulates.running });
       case "wait-idle":
         return ok({ idle: true });
       case "stop":
-        this.mockingbird.running = false;
+        this.emulates.running = false;
         return ok({ stopped: true });
       case "start":
-        this.mockingbird.running = true;
+        this.emulates.running = true;
         return ok({ status: "ready" });
       case "export":
-        writeFileSync(this.#map(flag("out")!), this.mockingbird.archive ?? "{}");
+        writeFileSync(this.#map(flag("out")!), this.emulates.archive ?? "{}");
         return ok({});
       case "import":
-        this.mockingbird.archive = readFileSync(this.#map(flag("in")!), "utf8");
+        this.emulates.archive = readFileSync(this.#map(flag("in")!), "utf8");
         return ok({ imported: true });
       default:
         return { exitCode: 1, stdout: "", stderr: '{"ok":false,"error":"unknown"}', truncated: false };

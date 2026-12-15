@@ -10,7 +10,7 @@ export type ResourceType =
   | "agent_session"
   | "sandbox"
   | "preview"
-  | "mockingbird_fleet"
+  | "emulates_fleet"
   | "folder"
   | "process"
   | "service"
@@ -102,7 +102,7 @@ export type CanonicalResourceKeyInput =
   | { type: "agent_session"; provider: string; sessionId: string }
   | { type: "sandbox"; sandboxId: string }
   | { type: "preview"; sandboxId: string; port: number }
-  | { type: "mockingbird_fleet"; sandboxId: string; fleetId?: string }
+  | { type: "emulates_fleet"; sandboxId: string; fleetId?: string }
   | { type: "artifact"; artifactId: string }
   | { type: "url"; url: string };
 
@@ -126,8 +126,8 @@ export function canonicalResourceId(input: CanonicalResourceKeyInput): string {
       return `sandbox:${input.sandboxId}`;
     case "preview":
       return `preview:${input.sandboxId}:${input.port}`;
-    case "mockingbird_fleet":
-      return `mockingbird:${input.sandboxId}:${input.fleetId ?? "default"}`;
+    case "emulates_fleet":
+      return `emulates:${input.sandboxId}:${input.fleetId ?? "default"}`;
     case "artifact":
       return `artifact:${input.artifactId}`;
     case "url":
@@ -400,7 +400,7 @@ const RESOURCE_TYPE_LABEL: Readonly<Record<ResourceType, string>> = {
   agent_session: "Agent session",
   sandbox: "Workspace",
   preview: "Preview",
-  mockingbird_fleet: "Emulator",
+  emulates_fleet: "Emulator",
   folder: "Folder",
   service: "Service",
   process: "Process",

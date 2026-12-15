@@ -233,7 +233,7 @@ export function ResourcesPane(props: ResourcesPaneProps) {
       id: "intent:add_service",
       label: "Configure Emulator",
       hotkey: "c",
-      icon: <ResourceTypeIcon type="mockingbird_fleet" />,
+      icon: <ResourceTypeIcon type="emulates_fleet" />,
       onSelect: () => props.onSendIntent(composeIntentInstruction({ intentId: "add_service" }).text),
     },
     {

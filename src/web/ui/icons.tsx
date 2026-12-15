@@ -131,7 +131,7 @@ export function ResourceTypeIcon(props: {
   switch (props.type) {
     case "preview":
       return <Globe aria-hidden="true" className={className} />;
-    case "mockingbird_fleet":
+    case "emulates_fleet":
       return <Server aria-hidden="true" className={className} />;
     case "github_pr":
       return <GitPullRequest aria-hidden="true" className={className} />;
@@ -171,10 +171,10 @@ export function humanizeState(state: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** Raw agent tool ids use domain words too: `mockingbird_fleet_control` → `Emulator control`. */
+/** Raw agent tool ids use domain words too: `emulates_fleet_control` → `Emulator control`. */
 export function humanizeToolName(name: string): string {
   if (/\s/.test(name)) return name;
-  return humanizeState(name.replace(/mockingbird_fleet|mockingbird/g, "emulator"));
+  return humanizeState(name.replace(/emulates_fleet|emulates/g, "emulator"));
 }
 
 /**

@@ -42,17 +42,17 @@ it("checks protocol health and snapshots a standalone PostgreSQL and Stripe flee
     // Versions shipped in the previous Starling sandbox image.
     const { services } = content.namespaces.default;
     services.postgres.packageVersion = "3.27.1";
-    services.postgres.state.format = "mockingbird.postgres/v1";
+    services.postgres.state.format = "legacy.postgres/v1";
     services.stripe.packageVersion = "3.23.1";
-    services.stripe.state.format = "mockingbird.snapshot/v1";
-    const legacy = JSON.stringify(sealArchive({ ...content, format: "mockingbird.fleet/v1" }));
+    services.stripe.state.format = "legacy.snapshot/v1";
+    const legacy = JSON.stringify(sealArchive({ ...content, format: "legacy.fleet/v1" }));
     await writeFile(file, legacy);
     expect((await supervisor("import", "--in=" + file)).imported).toBe(true);
     expect(await readFile(file, "utf8")).toBe(legacy);
     await writeFile(file, JSON.stringify({ ...JSON.parse(legacy), sha256 }));
     await expect(supervisor("import", "--in=" + file)).rejects.toThrow("Corrupt legacy fleet archive");
     await supervisor("stop");
-    await rename(join(root, "emulates.json"), join(root, "mockingbird.json"));
+    await rename(join(root, "emulates.json"), join(root, "legacy.json"));
     expect((await supervisor("start", "--no-dashboard")).services.sort()).toEqual(["postgres", "stripe"]);
   } finally {
     await supervisor("stop");

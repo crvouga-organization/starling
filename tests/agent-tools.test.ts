@@ -64,15 +64,15 @@ describe("Agent-native intent shortcuts & minimal composable tool surface", () =
     ]);
 
     for (const shortcut of INTENT_SHORTCUTS) {
-      expect(shortcut.label).not.toMatch(/mockingbird/i);
-      expect(shortcut.description).not.toMatch(/mockingbird/i);
+      expect(shortcut.label).not.toMatch(/emulates/i);
+      expect(shortcut.description).not.toMatch(/emulates/i);
 
       const composed = composeIntentInstruction({
         intentId: shortcut.id,
         resource: shortcut.id === "fix_ci" ? failingCheck : undefined,
       });
       expect(composed.text.length).toBeGreaterThan(20);
-      expect(composed.text).not.toMatch(/mockingbird/i);
+      expect(composed.text).not.toMatch(/emulates/i);
 
       if (emulatorIntentIds.has(shortcut.id)) {
         expect(composed.text.toLowerCase()).toMatch(/emulat/);
@@ -90,7 +90,7 @@ describe("Agent-native intent shortcuts & minimal composable tool surface", () =
     const emptyRepo = discoverProjectEnvironment({
       packageJson: { name: "greenfield", scripts: {}, dependencies: {} },
       workflowFiles: [],
-      hasMockingbirdConfig: false,
+      hasEmulatesConfig: false,
       hasDeploymentConfig: false,
       hasRunningPreview: false,
     });
@@ -109,7 +109,7 @@ describe("Agent-native intent shortcuts & minimal composable tool surface", () =
         dependencies: { pg: "^8.0.0", stripe: "^17.0.0" },
       },
       workflowFiles: [".github/workflows/pr.yml"],
-      hasMockingbirdConfig: true,
+      hasEmulatesConfig: true,
       hasDeploymentConfig: true,
       hasRunningPreview: true,
     });
@@ -147,11 +147,11 @@ describe("Agent-native intent shortcuts & minimal composable tool surface", () =
 
     const categories = new Set(registry.listDefinitions().map((d) => d.category));
     expect(categories).toEqual(
-      new Set(["execution", "threads", "resources", "github", "mockingbird"]),
+      new Set(["execution", "threads", "resources", "github", "emulates"]),
     );
     expect(registry.listDefinitionsByCategory("emulator").map((d) => d.name)).toEqual([
-      "mockingbird_discover",
-      "mockingbird_fleet_control",
+      "emulates_discover",
+      "emulates_fleet_control",
     ]);
     expect(Object.keys(AGENT_TOOL_DEFINITIONS).length).toBeLessThanOrEqual(33);
 

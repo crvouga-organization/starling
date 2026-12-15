@@ -149,7 +149,7 @@ export class SandboxSession {
         .catch(() => undefined);
       this.#d.onEvent?.({
         kind: "restored",
-        detail: `Restored ${report.filesRestored} files${report.mockingbirdRestored ? " and emulator state" : ""}; restarted ${report.processesRestarted} process(es).`,
+        detail: `Restored ${report.filesRestored} files${report.emulatesRestored ? " and emulator state" : ""}; restarted ${report.processesRestarted} process(es).`,
       });
     }
     this.#adopt(grant, port, false);
@@ -382,9 +382,9 @@ export class SandboxSession {
           deletedBytes += layer.size;
         }
       }
-      if (c.mockingbird && deadSet.has(c.mockingbird.sha256) && !seenDeleted.has(c.mockingbird.sha256)) {
-        seenDeleted.add(c.mockingbird.sha256);
-        deletedBytes += c.mockingbird.size;
+      if (c.emulates && deadSet.has(c.emulates.sha256) && !seenDeleted.has(c.emulates.sha256)) {
+        seenDeleted.add(c.emulates.sha256);
+        deletedBytes += c.emulates.size;
       }
     }
     await this.#d.objects.delete([...pruneKeys, ...dead.map((sha) => checkpointBlobKey(this.#d.userId, sha))]);

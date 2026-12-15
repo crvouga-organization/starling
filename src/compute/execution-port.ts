@@ -184,10 +184,10 @@ export function createExecutionPort(raw: RawExecutionPort, opts: ExecutionPortOp
   }
 
   /** Exports the Emulates archive when a fleet is running; otherwise carries the parent's forward. */
-  async function captureMockingbird(
+  async function captureEmulates(
     ctx: ExportContext,
   ): Promise<{ ref: CheckpointBlobRef | null; bytes: Uint8Array | null }> {
-    const carried = { ref: ctx.parent?.manifest.mockingbird ?? null, bytes: null };
+    const carried = { ref: ctx.parent?.manifest.emulates ?? null, bytes: null };
     let status: Record<string, unknown>;
     try {
       status = await supervisor(["emulates", "status"]);
@@ -213,14 +213,14 @@ export function createExecutionPort(raw: RawExecutionPort, opts: ExecutionPortOp
     const arch = await detectArch();
     await ensureTransferDir();
     const processes = await captureProcesses();
-    const mockingbird = await captureMockingbird(ctx);
+    const emulates = await captureEmulates(ctx);
     const index = await readIndex();
 
     const parent = ctx.parent?.manifest ?? null;
     const diff = diffFileIndex(parent?.files ?? null, index);
     const sameProcesses = parent !== null && sameSpecs(parent.processes, processes);
-    const sameMockingbird = (parent?.mockingbird?.sha256 ?? null) === (mockingbird.ref?.sha256 ?? null);
-    if (parent && diff.changed.length === 0 && diff.deleted.length === 0 && sameProcesses && sameMockingbird) {
+    const sameEmulates = (parent?.emulates?.sha256 ?? null) === (emulates.ref?.sha256 ?? null);
+    if (parent && diff.changed.length === 0 && diff.deleted.length === 0 && sameProcesses && sameEmulates) {
       return { kind: "unchanged" };
     }
 
@@ -247,7 +247,7 @@ export function createExecutionPort(raw: RawExecutionPort, opts: ExecutionPortOp
       newLayer = { sha256: await sha256Hex(layerBytes), size: layerBytes.byteLength };
       await putBlob(layerBytes, newLayer.sha256);
     }
-    if (mockingbird.bytes && mockingbird.ref) await putBlob(mockingbird.bytes, mockingbird.ref.sha256);
+    if (emulates.bytes && emulates.ref) await putBlob(emulates.bytes, emulates.ref.sha256);
 
     const files: CheckpointFileEntry[] = [
       ...carried,
@@ -275,7 +275,7 @@ export function createExecutionPort(raw: RawExecutionPort, opts: ExecutionPortOp
       files,
       layers,
       processes,
-      mockingbird: mockingbird.ref,
+      emulates: emulates.ref,
       totals: { fileCount: files.length, bytes: files.reduce((sum, f) => sum + f.size, 0) },
     };
     // Written last: a crash before this point leaves only unreferenced blobs, never a dangling manifest.
@@ -319,7 +319,7 @@ export function createExecutionPort(raw: RawExecutionPort, opts: ExecutionPortOp
     return bytes;
   }
 
-  async function restoreMockingbird(bytes: Uint8Array): Promise<boolean> {
+  async function restoreEmulates(bytes: Uint8Array): Promise<boolean> {
     const archivePath = `${transferDir}/emulates.json`;
     try {
       await raw.writeFile(archivePath, bytes);
@@ -387,10 +387,10 @@ export function createExecutionPort(raw: RawExecutionPort, opts: ExecutionPortOp
     }
     await clean(`${stateDir}/index-cache.json`);
 
-    let mockingbirdRestored = false;
-    if (manifest.mockingbird) {
+    let emulatesRestored = false;
+    if (manifest.emulates) {
       r2Reads += 1;
-      mockingbirdRestored = await restoreMockingbird(await fetchBlob(ctx.store, ctx.userId, manifest.mockingbird));
+      emulatesRestored = await restoreEmulates(await fetchBlob(ctx.store, ctx.userId, manifest.emulates));
     }
 
     let processesRestarted = 0;
@@ -409,7 +409,7 @@ export function createExecutionPort(raw: RawExecutionPort, opts: ExecutionPortOp
       filesRestored: manifest.files.length,
       bytesRestored: manifest.totals.bytes,
       processesRestarted,
-      mockingbirdRestored,
+      emulatesRestored,
       needsDependencyInstall: await needsDependencyInstall(manifest),
       r2Reads,
     };
@@ -505,7 +505,7 @@ function validateManifest(json: string): CheckpointManifest {
     if (layerShas.has(layer.sha256)) throw new CheckpointFormatError("Checkpoint lists a layer twice");
     layerShas.add(layer.sha256);
   }
-  if (manifest.mockingbird && !SHA256_HEX.test(manifest.mockingbird.sha256)) {
+  if (manifest.emulates && !SHA256_HEX.test(manifest.emulates.sha256)) {
     throw new CheckpointFormatError("Checkpoint Emulates reference is malformed");
   }
   const paths = new Set(manifest.files.map((f) => f.path));

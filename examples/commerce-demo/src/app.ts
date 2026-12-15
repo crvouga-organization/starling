@@ -22,7 +22,7 @@ export function createCommerceFleet() {
   return createFleet({
     services: {
       postgres: {
-        version: "3.27.1",
+        version: "1.2.1",
         protocol: "postgres",
         create: () =>
           postgresParticipant({
@@ -32,17 +32,17 @@ export function createCommerceFleet() {
           }),
       },
       aws: {
-        version: "0.21.1",
+        version: "1.2.1",
         protocol: "http",
         create: () => createAwsRuntime(),
       },
       stripe: {
-        version: "3.23.1",
+        version: "1.2.1",
         protocol: "http",
         create: () => createStripeRuntime(),
       },
       resend: {
-        version: "3.21.1",
+        version: "1.2.1",
         protocol: "http",
         create: () => createResendRuntime(),
       },
@@ -189,7 +189,7 @@ export function createCommerceDemoApp(fleet: CommerceFleet) {
       new Request("http://stripe.emulates.test/v1/payment_intents", {
         method: "POST",
         headers: {
-          authorization: "Bearer sk_test_mockingbird",
+          authorization: "Bearer sk_test_emulates",
           "content-type": "application/x-www-form-urlencoded",
         },
         body: stripeForm.toString(),
@@ -234,7 +234,7 @@ export function createCommerceDemoApp(fleet: CommerceFleet) {
       new Request("http://resend.emulates.test/emails", {
         method: "POST",
         headers: {
-          authorization: "Bearer re_test_mockingbird",
+          authorization: "Bearer re_test_emulates",
           "content-type": "application/json",
         },
         body: JSON.stringify({

@@ -5,7 +5,7 @@
  * request journals, and notifications — never hardcoding service capabilities.
  */
 
-export interface MockingbirdFleetDiscovery {
+export interface EmulatesFleetDiscovery {
   readonly capabilityVersion?: number;
   readonly adminBase: string;
   readonly dashboard?: string;
@@ -22,16 +22,16 @@ export interface MockingbirdFleetDiscovery {
   readonly routes?: readonly string[];
 }
 
-export interface MockingbirdFleetStatus {
+export interface EmulatesFleetStatus {
   readonly ready: boolean;
   readonly adminBase: string;
   readonly dashboardUrl?: string;
   readonly capabilityVersion: number;
-  readonly services: readonly MockingbirdServiceSummary[];
+  readonly services: readonly EmulatesServiceSummary[];
   readonly clock?: { readonly now: string; readonly frozen: boolean };
 }
 
-export interface MockingbirdServiceSummary {
+export interface EmulatesServiceSummary {
   readonly name: string;
   readonly target: string;
   readonly protocol: string;
@@ -40,12 +40,12 @@ export interface MockingbirdServiceSummary {
   readonly adminBase?: string;
 }
 
-export interface MockingbirdClockCommand {
+export interface EmulatesClockCommand {
   readonly action: "set" | "advance" | "freeze" | "unfreeze";
   readonly value?: string | number;
 }
 
-export interface MockingbirdFaultConfig {
+export interface EmulatesFaultConfig {
   readonly service: string;
   readonly path?: string;
   readonly status: number;
@@ -53,7 +53,7 @@ export interface MockingbirdFaultConfig {
   readonly message?: string;
 }
 
-export interface MockingbirdNotification {
+export interface EmulatesNotification {
   readonly id: string;
   readonly channel: "email" | "sms" | "push" | "chat";
   readonly to: string;
@@ -64,20 +64,20 @@ export interface MockingbirdNotification {
   readonly raw?: unknown;
 }
 
-export interface MockingbirdClientOptions {
+export interface EmulatesClientOptions {
   readonly adminBase: string;
   readonly dashboardBase?: string;
   readonly adminKey?: string;
   readonly fetchImpl?: typeof fetch;
 }
 
-export class MockingbirdFleetClient {
+export class EmulatesFleetClient {
   readonly #adminBase: string;
   readonly #dashboardBase?: string;
   readonly #adminKey?: string;
   readonly #fetch: typeof fetch;
 
-  constructor(options: MockingbirdClientOptions) {
+  constructor(options: EmulatesClientOptions) {
     this.#adminBase = options.adminBase.replace(/\/+$/, "");
     this.#dashboardBase = options.dashboardBase?.replace(/\/+$/, "");
     this.#adminKey = options.adminKey;
@@ -109,13 +109,13 @@ export class MockingbirdFleetClient {
   /**
    * Discover fleet capability contract & running services dynamically from Emulates.
    */
-  async discover(): Promise<MockingbirdFleetDiscovery> {
+  async discover(): Promise<EmulatesFleetDiscovery> {
     const raw = await this.#requestJson<Record<string, unknown>>(this.#adminBase);
     const servicesRaw = (raw.services ?? {}) as Record<
       string,
       { url?: string; protocol?: string; target?: string; healthy?: boolean; adminUrl?: string }
     >;
-    const services: MockingbirdFleetDiscovery["services"] = {};
+    const services: EmulatesFleetDiscovery["services"] = {};
     for (const [name, entry] of Object.entries(servicesRaw)) {
       services[name] = {
         url: entry.url ?? "",
@@ -134,10 +134,10 @@ export class MockingbirdFleetClient {
     };
   }
 
-  async status(): Promise<MockingbirdFleetStatus> {
+  async status(): Promise<EmulatesFleetStatus> {
     const raw = await this.#requestJson<Record<string, unknown>>(`${this.#adminBase}/status`);
     const servicesMap = (raw.services ?? {}) as Record<string, Record<string, unknown>>;
-    const services: MockingbirdServiceSummary[] = Object.entries(servicesMap).map(
+    const services: EmulatesServiceSummary[] = Object.entries(servicesMap).map(
       ([name, svc]) => ({
         name,
         target: String(svc.target ?? name),
@@ -153,7 +153,7 @@ export class MockingbirdFleetClient {
       dashboardUrl: this.#dashboardBase,
       capabilityVersion: Number(raw.capabilityVersion ?? 1),
       services,
-      clock: raw.clock as MockingbirdFleetStatus["clock"],
+      clock: raw.clock as EmulatesFleetStatus["clock"],
     };
   }
 
@@ -188,7 +188,7 @@ export class MockingbirdFleetClient {
   }
 
   async updateClock(
-    command: MockingbirdClockCommand,
+    command: EmulatesClockCommand,
     namespace = "default",
   ): Promise<{ now: string; frozen: boolean }> {
     const payload =
@@ -260,7 +260,7 @@ export class MockingbirdFleetClient {
     return this.#requestJson(`${serviceBaseUrl.replace(/\/+$/, "")}/__admin/journal`);
   }
 
-  async injectFault(serviceBaseUrl: string, fault: Omit<MockingbirdFaultConfig, "service">): Promise<void> {
+  async injectFault(serviceBaseUrl: string, fault: Omit<EmulatesFaultConfig, "service">): Promise<void> {
     await this.#requestJson(`${serviceBaseUrl.replace(/\/+$/, "")}/__admin/faults`, {
       method: "POST",
       body: JSON.stringify(fault),
@@ -274,13 +274,13 @@ export class MockingbirdFleetClient {
     });
   }
 
-  async listNotifications(): Promise<readonly MockingbirdNotification[]> {
+  async listNotifications(): Promise<readonly EmulatesNotification[]> {
     if (!this.#dashboardBase) return [];
     const res = await this.#fetch(`${this.#dashboardBase}/api/notifications`, {
       headers: this.#headers(),
     });
     if (!res.ok) return [];
-    const data = (await res.json()) as { notifications?: MockingbirdNotification[] } | MockingbirdNotification[];
+    const data = (await res.json()) as { notifications?: EmulatesNotification[] } | EmulatesNotification[];
     return Array.isArray(data) ? data : (data.notifications ?? []);
   }
 }
