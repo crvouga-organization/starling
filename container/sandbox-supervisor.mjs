@@ -451,7 +451,7 @@ async function findFleetConfig(cwd) {
   return candidate ?? preferred;
 }
 
-// Only migrate the service versions shipped in the previous sandbox image.
+// Only migrate the service versions shipped in previous sandbox images.
 // Leave unknown versions for the fleet's normal compatibility checks.
 const legacyServiceVersions = new Map([
   ["postgres", "3.27.1"],
@@ -462,11 +462,15 @@ const legacyServiceVersions = new Map([
 ]);
 
 async function archiveForImport(archive) {
-  if (archive?.format === "emulates.fleet/v1") return archive;
+  const previousEmulates = archive?.format === "emulates.fleet/v1";
+  if (previousEmulates && !Object.values(archive.namespaces ?? {}).some((namespace) =>
+    Object.values(namespace.services ?? {}).some((child) => child.packageVersion === "1.2.1")
+  )) return archive;
   const legacy = /^([a-z][a-z0-9-]*)\.fleet\/v1$/.exec(archive?.format);
   if (!legacy) return archive;
   const runtime = createRequire(path.join(DEFAULT_EMULATES_ROOT, "package.json"));
   const { sealArchive } = await import(runtime.resolve("emulates/runtime/core"));
+  const { version: installedVersion } = runtime("emulates/package.json");
   const { sha256, ...content } = archive;
   if (sealArchive(content).sha256 !== sha256) throw new Error("Corrupt legacy fleet archive");
   // Translate only the codec metadata on the parsed copy. Service records and
@@ -474,7 +478,9 @@ async function archiveForImport(archive) {
   for (const namespace of Object.values(content.namespaces)) {
     for (const [name, child] of Object.entries(namespace.services)) {
       const version = legacyServiceVersions.get(child.target ?? name);
-      if (version && child.packageVersion === version) child.packageVersion = "1.2.1";
+      if (previousEmulates ? child.packageVersion === "1.2.1" : version && child.packageVersion === version) {
+        child.packageVersion = installedVersion;
+      }
       const codec = /^([a-z][a-z0-9-]*)\.(boot|postgres|redis|snapshot)\/v1$/.exec(child.state?.format);
       if (codec && codec[1] === legacy[1]) {
         child.state.format = `emulates.${codec[2]}/v1`;

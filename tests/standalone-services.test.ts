@@ -41,6 +41,13 @@ it("checks protocol health and snapshots a standalone PostgreSQL and Stripe flee
     const { sha256, ...content } = JSON.parse(await readFile(file, "utf8"));
     // Versions shipped in the previous Starling sandbox image.
     const { services } = content.namespaces.default;
+    services.postgres.packageVersion = "1.2.1";
+    services.stripe.packageVersion = "1.2.1";
+    const previous = JSON.stringify(sealArchive(content));
+    await writeFile(file, previous);
+    expect((await supervisor("import", "--in=" + file)).imported).toBe(true);
+    expect(await readFile(file, "utf8")).toBe(previous);
+
     services.postgres.packageVersion = "3.27.1";
     services.postgres.state.format = "legacy.postgres/v1";
     services.stripe.packageVersion = "3.23.1";
