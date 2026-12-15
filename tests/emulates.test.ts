@@ -26,19 +26,19 @@ function buildFourServiceFleet() {
   return createFleet({
     services: {
       stripe: {
-        version: "1.2.1",
+        version: "1.4.2",
         target: "stripe",
         protocol: "http",
         create: () => createStripeRuntime({ seed: 101 }),
       },
       resend: {
-        version: "1.2.1",
+        version: "1.4.2",
         target: "resend",
         protocol: "http",
         create: () => createResendRuntime({ seed: 101 }),
       },
       aws: {
-        version: "1.2.1",
+        version: "1.4.2",
         target: "aws",
         protocol: "http",
         create: () =>
@@ -52,7 +52,7 @@ function buildFourServiceFleet() {
           }),
       },
       postgres: {
-        version: "1.2.1",
+        version: "1.4.2",
         target: "postgres",
         protocol: "postgres",
         create: () =>

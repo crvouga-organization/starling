@@ -2,7 +2,7 @@
 
 A workspace for working with agents on documents, data, software and other tasks. Built on **Cloudflare Workers**, **Cloudflare Workers AI**, **SQLite Durable Objects** (`User`, `Thread`), **Local SQLite WASM (OPFS)** reactive sync, **Cloudflare Sandboxes or your own machines (OpenSandbox)**, **Cloudflare R2**, **Clerk + GitHub OAuth**, and [**Emulates**](https://emulates.dev).
 
-The sandbox and integration tests use `emulates@1.2.1`. Configure services in `emulates.json` and run `npx emulates serve` from the project root. For older workspaces without `emulates.json`, the sandbox can recognize a single fleet config by its structure.
+The sandbox and integration tests use `emulates@1.4.2`. Configure services in `emulates.json` and run `npx emulates serve` from the project root. For older workspaces without `emulates.json`, the sandbox can recognize a single fleet config by its structure.
 
 > **Threads are where work happens. Resources are what work involves.**
 

@@ -65,7 +65,7 @@ RUN npm install -g --no-audit --no-fund pnpm
 RUN mkdir -p /opt/starling/emulates && \
     printf '{"name":"starling-emulates-runtime","private":true,"type":"module"}\n' > /opt/starling/emulates/package.json && \
     npm install --prefix /opt/starling/emulates --no-audit --no-fund \
-      emulates@1.2.1 && \
+      emulates@1.4.2 && \
     ln -sf /opt/starling/emulates/node_modules/.bin/emulates /usr/local/bin/emulates && \
     npm cache clean --force
 

@@ -22,7 +22,7 @@ export function createCommerceFleet() {
   return createFleet({
     services: {
       postgres: {
-        version: "1.2.1",
+        version: "1.4.2",
         protocol: "postgres",
         create: () =>
           postgresParticipant({
@@ -32,17 +32,17 @@ export function createCommerceFleet() {
           }),
       },
       aws: {
-        version: "1.2.1",
+        version: "1.4.2",
         protocol: "http",
         create: () => createAwsRuntime(),
       },
       stripe: {
-        version: "1.2.1",
+        version: "1.4.2",
         protocol: "http",
         create: () => createStripeRuntime(),
       },
       resend: {
-        version: "1.2.1",
+        version: "1.4.2",
         protocol: "http",
         create: () => createResendRuntime(),
       },
